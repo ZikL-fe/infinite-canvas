@@ -243,6 +243,9 @@ export const storageApi = {
             storagePermanentBytes?: number;
             storageTimedBytes?: number;
             storageTimedExpiresAt?: string | null;
+            storageGracePeriodDays?: number;
+            storageGraceEndsAt?: string | null;
+            storageExpiryEnabled?: boolean;
             baseQuotaBytes: number;
             baseExpiresAt: string | null;
             grantsQuotaBytes: number;
@@ -265,6 +268,9 @@ export const storageApi = {
             storagePermanentBytes?: number;
             storageTimedBytes?: number;
             storageTimedExpiresAt?: string | null;
+            storageGracePeriodDays?: number;
+            storageGraceEndsAt?: string | null;
+            storageExpiryEnabled?: boolean;
             baseQuotaBytes: number;
             baseExpiresAt: string | null;
             grantsQuotaBytes: number;

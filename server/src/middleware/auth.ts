@@ -84,6 +84,9 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
     storagePermanentBytes: user.storageQuotaExpiresAt ? 0 : user.storageQuotaBytes,
     storageTimedBytes: user.storageQuotaExpiresAt ? user.storageQuotaBytes : 0,
     storageTimedExpiresAt: user.storageQuotaExpiresAt ? user.storageQuotaExpiresAt.toISOString() : null,
+    storageGracePeriodDays: 0,
+    storageGraceEndsAt: null,
+    storageExpiryEnabled: false,
   });
   await next();
 };

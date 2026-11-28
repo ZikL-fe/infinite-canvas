@@ -10,7 +10,7 @@ import { formatCompactCredits, formatExactCredits } from "@/lib/format-number";
 import { formatBytes } from "@/pages/admin/admin-utils";
 import { ADMIN_TABLE_CLASS, ADMIN_TABLE_SCROLL, TableRowActions } from "@/pages/admin/components/table-row-actions";
 import { UserDetailDrawer } from "@/pages/admin/components/user-detail-drawer";
-import { adminApi, type AdminUserItem, type StorageGrantItem } from "@/services/api/server";
+import { adminApi, authApi, type AdminUserItem, type StorageGrantItem } from "@/services/api/server";
 import { useUserStore } from "@/stores/use-user-store";
 
 type UserCreditForm = {
@@ -144,13 +144,18 @@ export function AdminUsersPanel() {
             void loadUsers();
             setDetailRefreshKey((v) => v + 1);
             if (currentUser && quotaUser.id === currentUser.id) {
-                const refreshed = await adminApi.getUserStorageGrants(quotaUser.id);
-                useUserStore.getState().setUser({
-                    ...currentUser,
-                    storageQuotaBytes: refreshed.storageQuotaBytes,
-                    storageQuotaExpiresAt: refreshed.storageQuotaExpiresAt,
-                    storageUsedBytes: refreshed.storageUsedBytes,
-                });
+                try {
+                    const me = await authApi.me();
+                    useUserStore.getState().setUser(me.user);
+                } catch {
+                    const refreshed = await adminApi.getUserStorageGrants(quotaUser.id);
+                    useUserStore.getState().setUser({
+                        ...currentUser,
+                        storageQuotaBytes: refreshed.storageQuotaBytes,
+                        storageQuotaExpiresAt: refreshed.storageQuotaExpiresAt,
+                        storageUsedBytes: refreshed.storageUsedBytes,
+                    });
+                }
             }
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("admin.messages.grantUpdateFailed"));
@@ -171,12 +176,17 @@ export function AdminUsersPanel() {
             });
             message.success(t("admin.messages.quotaUpdated", { size: formatBytes(res.storageQuotaBytes) }));
             if (currentUser && quotaUser.id === currentUser.id) {
-                useUserStore.getState().setUser({
-                    ...currentUser,
-                    storageQuotaBytes: res.storageQuotaBytes,
-                    storageQuotaExpiresAt: res.storageQuotaExpiresAt,
-                    storageUsedBytes: res.storageUsedBytes,
-                });
+                try {
+                    const me = await authApi.me();
+                    useUserStore.getState().setUser(me.user);
+                } catch {
+                    useUserStore.getState().setUser({
+                        ...currentUser,
+                        storageQuotaBytes: res.storageQuotaBytes,
+                        storageQuotaExpiresAt: res.storageQuotaExpiresAt,
+                        storageUsedBytes: res.storageUsedBytes,
+                    });
+                }
             }
             setQuotaUser(null);
             void loadUsers();

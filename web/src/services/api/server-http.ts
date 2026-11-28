@@ -71,6 +71,8 @@ async function parseErrorPayload(response: Response): Promise<{ message: string;
     }
 }
 
+const NO_REFRESH_AUTH_PATHS = new Set(["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout"]);
+
 /** 统一请求包装器：自动附带访问令牌，遇到 401 时静默刷新令牌并重放原请求。 */
 export async function fetchServer(path: string, init: RequestInit = {}, auth = true): Promise<Response> {
     const headers = new Headers(init.headers);
@@ -85,7 +87,8 @@ export async function fetchServer(path: string, init: RequestInit = {}, auth = t
 
     let response = await fetch(`/api${path}`, { ...init, headers });
 
-    if (response.status === 401 && auth && !path.startsWith("/auth/")) {
+    const normalizedPath = path.split("?")[0];
+    if (response.status === 401 && auth && !NO_REFRESH_AUTH_PATHS.has(normalizedPath)) {
         const nextToken = await refreshAccessToken();
         if (nextToken) {
             headers.set("Authorization", `Bearer ${nextToken}`);

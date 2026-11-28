@@ -86,6 +86,9 @@ export function MyMediaPanel() {
     const [storagePermanentBytes, setStoragePermanentBytes] = useState(user?.storagePermanentBytes ?? 0);
     const [storageTimedBytes, setStorageTimedBytes] = useState(user?.storageTimedBytes ?? 0);
     const [storageTimedExpiresAt, setStorageTimedExpiresAt] = useState<string | null>(user?.storageTimedExpiresAt ?? null);
+    const [storageGracePeriodDays, setStorageGracePeriodDays] = useState(user?.storageGracePeriodDays ?? 0);
+    const [storageGraceEndsAt, setStorageGraceEndsAt] = useState<string | null>(user?.storageGraceEndsAt ?? null);
+    const [storageExpiryEnabled, setStorageExpiryEnabled] = useState(Boolean(user?.storageExpiryEnabled));
     const [baseQuotaBytes, setBaseQuotaBytes] = useState(0);
     const [baseQuotaExpiresAt, setBaseQuotaExpiresAt] = useState<string | null>(null);
     const [storageGrants, setStorageGrants] = useState<StorageGrantItem[]>([]);
@@ -133,6 +136,9 @@ export function MyMediaPanel() {
                 setStoragePermanentBytes(profileRes.user.storagePermanentBytes ?? 0);
                 setStorageTimedBytes(profileRes.user.storageTimedBytes ?? 0);
                 setStorageTimedExpiresAt(profileRes.user.storageTimedExpiresAt ?? null);
+                setStorageGracePeriodDays(profileRes.user.storageGracePeriodDays ?? 0);
+                setStorageGraceEndsAt(profileRes.user.storageGraceEndsAt ?? null);
+                setStorageExpiryEnabled(Boolean(profileRes.user.storageExpiryEnabled));
                 setBaseQuotaBytes(profileRes.storageQuotaDetail?.baseQuotaBytes ?? 0);
                 setBaseQuotaExpiresAt(profileRes.storageQuotaDetail?.baseExpiresAt ?? null);
                 setStorageGrants(profileRes.storageQuotaDetail?.grants ?? []);
@@ -378,6 +384,9 @@ export function MyMediaPanel() {
             setStoragePermanentBytes(res.storagePermanentBytes ?? 0);
             setStorageTimedBytes(res.storageTimedBytes ?? 0);
             setStorageTimedExpiresAt(res.storageTimedExpiresAt ?? null);
+            if (typeof res.storageGracePeriodDays === "number") setStorageGracePeriodDays(res.storageGracePeriodDays);
+            if (res.storageGraceEndsAt !== undefined) setStorageGraceEndsAt(res.storageGraceEndsAt);
+            if (typeof res.storageExpiryEnabled === "boolean") setStorageExpiryEnabled(res.storageExpiryEnabled);
             setBaseQuotaBytes(res.baseQuotaBytes);
             setBaseQuotaExpiresAt(res.baseExpiresAt);
             setStorageGrants(res.grants);
@@ -399,6 +408,9 @@ export function MyMediaPanel() {
                     ...(typeof res.storagePermanentBytes === "number" ? { storagePermanentBytes: res.storagePermanentBytes } : {}),
                     ...(typeof res.storageTimedBytes === "number" ? { storageTimedBytes: res.storageTimedBytes } : {}),
                     ...(res.storageTimedExpiresAt !== undefined ? { storageTimedExpiresAt: res.storageTimedExpiresAt } : {}),
+                    ...(typeof res.storageGracePeriodDays === "number" ? { storageGracePeriodDays: res.storageGracePeriodDays } : {}),
+                    ...(res.storageGraceEndsAt !== undefined ? { storageGraceEndsAt: res.storageGraceEndsAt } : {}),
+                    ...(typeof res.storageExpiryEnabled === "boolean" ? { storageExpiryEnabled: res.storageExpiryEnabled } : {}),
                 });
             }
         } catch (error) {
@@ -418,6 +430,9 @@ export function MyMediaPanel() {
               remainingAfterExpiryBytes: storageRemainingAfterExpiryBytes,
               expiringWillExceed: storageExpiringWillExceed,
               warningDays: storageWarningDays,
+              gracePeriodDays: storageGracePeriodDays,
+              graceEndsAt: storageGraceEndsAt,
+              expiryEnabled: storageExpiryEnabled,
           })
         : null;
     const storageAlertCopy = storageAlert ? formatStorageAlertCopy(t, storageAlert, locale) : null;

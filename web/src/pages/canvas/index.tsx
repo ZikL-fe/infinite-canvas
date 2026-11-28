@@ -5,7 +5,7 @@ import { Download, FileUp, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { readZip } from "@/lib/zip";
-import { useCloudSyncing } from "@/services/cloud-sync";
+import { useCanvasCloudSynced } from "@/services/cloud-sync";
 import { setMediaBlob } from "@/services/file-storage";
 import { setImageBlob } from "@/services/image-storage";
 import { CanvasDeleteProjectsDialog } from "@/components/canvas/canvas-delete-projects-dialog";
@@ -13,6 +13,7 @@ import { CanvasProjectCard } from "@/components/canvas/canvas-project-card";
 import type { CanvasExportFile } from "@/types/canvas-export";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useCanvasUiStore } from "@/stores/canvas/use-canvas-ui-store";
+import { useUserStore } from "@/stores/use-user-store";
 import { exportCanvasProjects } from "@/lib/canvas/canvas-export";
 import { hasAgentUrlBootstrap } from "@/lib/agent/agent-url-bootstrap";
 
@@ -24,7 +25,9 @@ export default function CanvasPage() {
     const inputRef = useRef<HTMLInputElement>(null);
     const autoOpenRef = useRef(false);
     const hydrated = useCanvasStore((state) => state.hydrated);
-    const cloudSyncing = useCloudSyncing();
+    const canvasCloudSynced = useCanvasCloudSynced();
+    const hasCloudSession = useUserStore((state) => Boolean(state.accessToken || state.refreshToken));
+    const userLoading = useUserStore((state) => state.userLoading);
     const projects = useCanvasStore((state) => state.projects);
     const createProject = useCanvasStore((state) => state.createProject);
     const importProject = useCanvasStore((state) => state.importProject);
@@ -122,7 +125,7 @@ export default function CanvasPage() {
                     </div>
                 </header>
 
-                {!hydrated || (cloudSyncing && !projects.length) ? (
+                {!hydrated || (hasCloudSession && !projects.length && (userLoading || !canvasCloudSynced)) ? (
                     <section className="flex min-h-[360px] flex-col items-center justify-center gap-3 border-y border-stone-200 text-sm text-stone-500 dark:border-stone-800">
                         <Spin />
                         <span>{t("canvas.loading")}</span>

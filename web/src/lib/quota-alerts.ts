@@ -14,9 +14,25 @@ export type CreditAlertState = {
     threshold: number;
 };
 
+export type StorageAlertInput = {
+    usedBytes?: number | null;
+    quotaBytes?: number | null;
+    expiresAt?: string | null;
+    expiringAt?: string | null;
+    expiringBytes?: number | null;
+    remainingAfterExpiryBytes?: number | null;
+    expiringWillExceed?: boolean | null;
+    warningDays?: number | null;
+    gracePeriodDays?: number | null;
+    graceEndsAt?: string | null;
+    expiryEnabled?: boolean | null;
+    nowMs?: number;
+};
+
 export type StorageAlertState = {
     level: AlertSeverity;
     expired: boolean;
+    expiredOverQuota: boolean;
     expiringSoon: boolean;
     overQuota: boolean;
     isPartialPackExpiry: boolean;
@@ -27,6 +43,10 @@ export type StorageAlertState = {
     expiresAt: string | null;
     warningDays: number;
     daysLeft: number | null;
+    gracePeriodDays: number;
+    graceEndsAt: string | null;
+    graceDaysLeft: number | null;
+    expiryEnabled: boolean;
     usedBytes: number;
     quotaBytes: number;
 };
@@ -49,28 +69,32 @@ export function resolveCreditAlert(balanceInput?: number | null, thresholdInput?
 }
 
 /** 计算云端存储配额是否已过期、即将在预警窗口内到期（含永久+限时组合包）或已满 */
-export function resolveStorageAlert(input: {
-    usedBytes?: number | null;
-    quotaBytes?: number | null;
-    expiresAt?: string | null;
-    expiringAt?: string | null;
-    expiringBytes?: number | null;
-    remainingAfterExpiryBytes?: number | null;
-    expiringWillExceed?: boolean | null;
-    warningDays?: number | null;
-    nowMs?: number;
-}): StorageAlertState {
+export function resolveStorageAlert(input: StorageAlertInput): StorageAlertState {
     const nowMs = input.nowMs ?? Date.now();
     const usedBytes = Math.max(0, Number(input.usedBytes ?? 0));
     const quotaBytes = Math.max(0, Number(input.quotaBytes ?? 0));
     const expiresAt = input.expiresAt ?? null;
     const warningDays = typeof input.warningDays === "number" && Number.isFinite(input.warningDays) ? Math.max(0, input.warningDays) : 0;
+    const gracePeriodDays =
+        typeof input.gracePeriodDays === "number" && Number.isFinite(input.gracePeriodDays)
+            ? Math.max(0, Math.round(input.gracePeriodDays))
+            : 0;
+    const graceEndsAt = input.graceEndsAt ?? null;
+    const graceEndsAtMs = graceEndsAt ? new Date(graceEndsAt).getTime() : NaN;
+    const graceDaysLeft =
+        graceEndsAt && Number.isFinite(graceEndsAtMs)
+            ? graceEndsAtMs > nowMs
+                ? Math.max(1, Math.ceil((graceEndsAtMs - nowMs) / DAY_MS))
+                : 0
+            : null;
+    const expiryEnabled = Boolean(input.expiryEnabled);
 
     const expired = Boolean(expiresAt && new Date(expiresAt).getTime() <= nowMs);
     const overQuota = (quotaBytes > 0 && usedBytes >= quotaBytes) || (quotaBytes <= 0 && usedBytes > 0);
+    const expiredOverQuota = Boolean(!expired && graceEndsAt && usedBytes > quotaBytes);
 
     let expiringAt: string | null = null;
-    if (!expired) {
+    if (!expired && !expiredOverQuota) {
         if (input.expiringAt) {
             const ms = new Date(input.expiringAt).getTime();
             if (ms > nowMs) expiringAt = input.expiringAt;
@@ -92,11 +116,12 @@ export function resolveStorageAlert(input: {
         typeof input.expiringWillExceed === "boolean"
             ? input.expiringWillExceed
             : Boolean(expiringSoon && !isPartialPackExpiry);
-    const level: AlertSeverity = expired || overQuota ? "error" : expiringSoon ? "warning" : "none";
+    const level: AlertSeverity = expired || expiredOverQuota || overQuota ? "error" : expiringSoon ? "warning" : "none";
 
     return {
         level,
         expired,
+        expiredOverQuota,
         expiringSoon,
         overQuota,
         isPartialPackExpiry,
@@ -107,6 +132,10 @@ export function resolveStorageAlert(input: {
         expiresAt,
         warningDays,
         daysLeft,
+        gracePeriodDays,
+        graceEndsAt,
+        graceDaysLeft,
+        expiryEnabled,
         usedBytes,
         quotaBytes,
     };
@@ -170,10 +199,70 @@ export function formatStorageAlertCopy(
     if (state.level === "none") return null;
     if (state.expired) {
         const time = state.expiresAt ? new Date(state.expiresAt).toLocaleString(locale) : "";
+        const gracePeriodDays = state.gracePeriodDays;
+        if (state.graceEndsAt && state.graceDaysLeft !== null) {
+            const graceTarget = new Date(state.graceEndsAt);
+            const graceTime = graceTarget.toLocaleString(locale);
+            const graceDate = graceTarget.toLocaleDateString(locale);
+            if (state.graceDaysLeft > 0) {
+                return {
+                    title: t("quotaAlerts.storageExpiredTitle"),
+                    description: t("quotaAlerts.storageExpiredGraceDesc", {
+                        time,
+                        gracePeriodDays,
+                        graceTime,
+                        graceDays: state.graceDaysLeft,
+                    }),
+                    short: t("quotaAlerts.storageExpiredGraceShort", {
+                        gracePeriodDays,
+                        graceDate,
+                        graceDays: state.graceDaysLeft,
+                    }),
+                };
+            }
+            return {
+                title: t("quotaAlerts.storageExpiredTitle"),
+                description: t("quotaAlerts.storageExpiredGraceEndedDesc", { time, gracePeriodDays, graceTime }),
+                short: t("quotaAlerts.storageExpiredGraceEndedShort", { gracePeriodDays }),
+            };
+        }
+        if (gracePeriodDays > 0) {
+            return {
+                title: t("quotaAlerts.storageExpiredTitle"),
+                description: t("quotaAlerts.storageExpiredWithGraceDaysDesc", { time, gracePeriodDays }),
+                short: t("quotaAlerts.storageExpiredWithGraceDaysShort", { gracePeriodDays }),
+            };
+        }
         return {
             title: t("quotaAlerts.storageExpiredTitle"),
             description: t("quotaAlerts.storageExpiredDesc", { time }),
             short: t("quotaAlerts.storageExpiredShort"),
+        };
+    }
+    if (state.expiredOverQuota && state.graceEndsAt) {
+        const gracePeriodDays = state.gracePeriodDays;
+        const graceTarget = new Date(state.graceEndsAt);
+        const graceTime = graceTarget.toLocaleString(locale);
+        const graceDate = graceTarget.toLocaleDateString(locale);
+        if (state.graceDaysLeft !== null && state.graceDaysLeft > 0) {
+            return {
+                title: t("quotaAlerts.packExpiredOverQuotaTitle"),
+                description: t("quotaAlerts.packExpiredOverQuotaGraceDesc", {
+                    gracePeriodDays,
+                    graceTime,
+                    graceDays: state.graceDaysLeft,
+                }),
+                short: t("quotaAlerts.packExpiredOverQuotaGraceShort", {
+                    gracePeriodDays,
+                    graceDate,
+                    graceDays: state.graceDaysLeft,
+                }),
+            };
+        }
+        return {
+            title: t("quotaAlerts.packExpiredOverQuotaTitle"),
+            description: t("quotaAlerts.packExpiredOverQuotaGraceEndedDesc", { gracePeriodDays, graceTime }),
+            short: t("quotaAlerts.packExpiredOverQuotaGraceEndedShort", { gracePeriodDays }),
         };
     }
     if (state.expiringSoon && state.expiringAt) {
@@ -181,6 +270,8 @@ export function formatStorageAlertCopy(
         const date = target.toLocaleDateString(locale);
         const time = target.toLocaleString(locale);
         const days = state.daysLeft ?? 1;
+        const gracePeriodDays = state.gracePeriodDays;
+        const hasGrace = gracePeriodDays > 0;
         if (state.isPartialPackExpiry) {
             const expiringSize = state.expiringBytes > 0 ? formatBytes(state.expiringBytes, "0 MB") : "";
             const remaining =
@@ -188,20 +279,51 @@ export function formatStorageAlertCopy(
             if (state.expiringWillExceed) {
                 return {
                     title: t("quotaAlerts.packExpiringTitle"),
-                    description: t("quotaAlerts.packExpiringDesc", { time, days, expiringSize, remaining }),
-                    short: t("quotaAlerts.packExpiringShort", { date, days, expiringSize }),
+                    description: t(hasGrace ? "quotaAlerts.packExpiringWithGraceDesc" : "quotaAlerts.packExpiringDesc", {
+                        time,
+                        days,
+                        expiringSize,
+                        remaining,
+                        gracePeriodDays,
+                    }),
+                    short: t(hasGrace ? "quotaAlerts.packExpiringWithGraceShort" : "quotaAlerts.packExpiringShort", {
+                        date,
+                        days,
+                        expiringSize,
+                        gracePeriodDays,
+                    }),
                 };
             }
             return {
                 title: t("quotaAlerts.packExpiringTitle"),
-                description: t("quotaAlerts.packExpiringShrinkDesc", { time, days, expiringSize, remaining }),
-                short: t("quotaAlerts.packExpiringShrinkShort", { date, days, expiringSize, remaining }),
+                description: t(hasGrace ? "quotaAlerts.packExpiringShrinkWithGraceDesc" : "quotaAlerts.packExpiringShrinkDesc", {
+                    time,
+                    days,
+                    expiringSize,
+                    remaining,
+                    gracePeriodDays,
+                }),
+                short: t(hasGrace ? "quotaAlerts.packExpiringShrinkWithGraceShort" : "quotaAlerts.packExpiringShrinkShort", {
+                    date,
+                    days,
+                    expiringSize,
+                    remaining,
+                    gracePeriodDays,
+                }),
             };
         }
         return {
             title: t("quotaAlerts.storageExpiringTitle"),
-            description: t("quotaAlerts.storageExpiringDesc", { time, days }),
-            short: t("quotaAlerts.storageExpiringShort", { date, days }),
+            description: t(hasGrace ? "quotaAlerts.storageExpiringWithGraceDesc" : "quotaAlerts.storageExpiringDesc", {
+                time,
+                days,
+                gracePeriodDays,
+            }),
+            short: t(hasGrace ? "quotaAlerts.storageExpiringWithGraceShort" : "quotaAlerts.storageExpiringShort", {
+                date,
+                days,
+                gracePeriodDays,
+            }),
         };
     }
     if (state.overQuota) {

@@ -186,7 +186,60 @@ export type UserQuotaAlertMeta = {
   storagePermanentBytes: number;
   storageTimedBytes: number;
   storageTimedExpiresAt: string | null;
+  storageGracePeriodDays: number;
+  storageGraceEndsAt: string | null;
+  storageExpiryEnabled: boolean;
 };
+
+/** 查找基础配额或有效（active）存储资源包中最近一次已到期的时间点（忽略已撤销资源包）。 */
+export function getLatestExpiredTimestamp(
+  baseQuotaBytes: number,
+  baseExpiresAt: Date | null | undefined,
+  grants: Array<Pick<StorageGrantRow, "quotaBytes" | "expiresAt" | "status">>,
+  nowMs = Date.now(),
+): Date | null {
+  let latest: Date | null = null;
+  const pick = (candidate: Date | null | undefined) => {
+    if (!candidate) return;
+    const ms = new Date(candidate).getTime();
+    if (ms <= nowMs && (!latest || ms > latest.getTime())) {
+      latest = new Date(ms);
+    }
+  };
+
+  if ((baseQuotaBytes ?? 0) > 0 && baseExpiresAt) {
+    pick(baseExpiresAt);
+  }
+  for (const grant of grants) {
+    if (grant.status !== "active" || (grant.quotaBytes ?? 0) <= 0 || !grant.expiresAt) continue;
+    pick(grant.expiresAt);
+  }
+  return latest;
+}
+
+/** 当存在已到期配额且用户当前无有效配额或已用超额时，返回宽限期截止时间；否则返回 null。 */
+export function resolveStorageGraceEndsAt(input: {
+  storageUsedBytes: number;
+  effectiveQuotaBytes: number;
+  baseStorageQuotaBytes: number;
+  baseStorageQuotaExpiresAt: Date | null | undefined;
+  grants: Array<Pick<StorageGrantRow, "quotaBytes" | "expiresAt" | "status">>;
+  gracePeriodDays: number;
+  nowMs?: number;
+}): Date | null {
+  const nowMs = input.nowMs ?? Date.now();
+  const latestExpiredAt = getLatestExpiredTimestamp(
+    input.baseStorageQuotaBytes,
+    input.baseStorageQuotaExpiresAt,
+    input.grants,
+    nowMs,
+  );
+  if (!latestExpiredAt) return null;
+  const isExpiredOverQuota =
+    input.effectiveQuotaBytes <= 0 || Math.max(0, Number(input.storageUsedBytes || 0)) > input.effectiveQuotaBytes;
+  if (!isExpiredOverQuota) return null;
+  return new Date(latestExpiredAt.getTime() + input.gracePeriodDays * DAY_MS);
+}
 
 /** 聚合当前用户的低积分阈值、永久/限时存储构成及即将到期预警信息，供前端统一提示。 */
 export async function getUserQuotaAlertMeta(input: {
@@ -234,6 +287,16 @@ export async function getUserQuotaAlertMeta(input: {
     storageExpiringWillExceed = afterExpiry.storageQuotaBytes <= 0 || input.storageUsedBytes > afterExpiry.storageQuotaBytes;
   }
 
+  const graceEndsAtDate = resolveStorageGraceEndsAt({
+    storageUsedBytes: input.storageUsedBytes,
+    effectiveQuotaBytes: currentSummary.storageQuotaBytes,
+    baseStorageQuotaBytes: input.baseStorageQuotaBytes,
+    baseStorageQuotaExpiresAt: input.baseStorageQuotaExpiresAt,
+    grants: input.grants,
+    gracePeriodDays: expiryPolicy.gracePeriodDays,
+    nowMs,
+  });
+
   return {
     lowBalanceThreshold: input.lowBalanceThreshold ?? mailConfig.lowBalanceThreshold,
     storageWarningDays,
@@ -244,6 +307,9 @@ export async function getUserQuotaAlertMeta(input: {
     storagePermanentBytes: currentSummary.permanentQuotaBytes,
     storageTimedBytes: currentSummary.timedQuotaBytes,
     storageTimedExpiresAt: currentSummary.earliestActiveExpiresAt ? currentSummary.earliestActiveExpiresAt.toISOString() : null,
+    storageGracePeriodDays: expiryPolicy.gracePeriodDays,
+    storageGraceEndsAt: graceEndsAtDate ? graceEndsAtDate.toISOString() : null,
+    storageExpiryEnabled: expiryPolicy.enabled,
   };
 }
 

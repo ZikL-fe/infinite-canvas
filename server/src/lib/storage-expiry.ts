@@ -6,7 +6,7 @@ import { isMailConfigReady, sendStorageCleanedEmail, sendStorageExpiredNoticeEma
 import { getMediaTotalBytes, mediaTotalBytesSql, purgeMediaReferencesForUsers } from "./media-cleanup.ts";
 import { deleteS3ObjectStrict } from "./s3.ts";
 import { getPlatformMailConfig, getPlatformStorageExpiryPolicy, getS3StorageConfig, type PlatformStorageExpiryPolicy } from "./settings.ts";
-import { getEarliestPreExpiryWarningTimestamp, resolveEffectiveStorageQuota } from "./storage-quota.ts";
+import { getEarliestPreExpiryWarningTimestamp, getLatestExpiredTimestamp, resolveEffectiveStorageQuota } from "./storage-quota.ts";
 
 export const STORAGE_EXPIRY_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 export const STORAGE_EXPIRY_BATCH_LIMIT = 50;
@@ -60,32 +60,7 @@ function sameInstant(a: Date | null | undefined, b: Date) {
   return Math.abs(a.getTime() - b.getTime()) <= 1000;
 }
 
-function getLatestExpiredTimestamp(
-  baseQuotaBytes: number,
-  baseExpiresAt: Date | null | undefined,
-  grants: Array<{ quotaBytes: number; expiresAt: Date | null; status: string }>,
-  nowMs: number,
-): Date | null {
-  let latest: Date | null = null;
-  const pick = (candidate: Date | null | undefined) => {
-    if (!candidate) return;
-    if (candidate.getTime() <= nowMs && (!latest || candidate.getTime() > latest.getTime())) {
-      latest = candidate;
-    }
-  };
-
-  if ((baseQuotaBytes ?? 0) > 0 && baseExpiresAt) {
-    pick(baseExpiresAt);
-  }
-  for (const grant of grants) {
-    if ((grant.quotaBytes ?? 0) > 0 && grant.expiresAt) {
-      pick(grant.expiresAt);
-    }
-  }
-  return latest;
-}
-
-function selectMediaForCleanup(
+export function selectMediaForCleanup(
   rows: Array<{ id: string; objectKey: string; sizeBytes: number; meta: Record<string, unknown> | null }>,
   effectiveQuotaBytes: number,
 ) {
@@ -420,7 +395,10 @@ async function runSweepInternal(options?: {
       .where(and(eq(mediaObjects.userId, user.id), eq(mediaObjects.status, "active")));
     const nextUsedBytes = Math.max(0, Number(remainingRow?.total ?? 0));
 
-    if (shouldCleanWorkspace) {
+    const hasMediaDeleteFailure = plan.targets.length > 0 && s3Errors.length > 0;
+    const canCleanWorkspace = shouldCleanWorkspace && !hasMediaDeleteFailure;
+
+    if (canCleanWorkspace) {
       const [deletedCanvases, deletedWorkbench, deletedAssets] = await Promise.all([
         db
           .update(canvasProjects)
@@ -451,37 +429,45 @@ async function runSweepInternal(options?: {
       .update(users)
       .set({
         storageUsedBytes: nextUsedBytes,
-        storageCleanedAt: now,
+        ...(hasMediaDeleteFailure ? {} : { storageCleanedAt: now }),
         updatedAt: now,
       })
       .where(eq(users.id, user.id));
 
-    if (!user.email) {
-      skippedNoEmail += 1;
-    } else if (mailReady) {
-      try {
-        await sendStorageCleanedEmail({
-          to: user.email,
-          displayName,
-          deletedMediaCount: item.deletedMediaCount,
-          freedBytes: item.freedBytes,
-          deletedCanvasCount: item.deletedCanvasCount,
-          deletedWorkbenchCount: item.deletedWorkbenchCount,
-          deletedAssetCount: item.deletedAssetCount,
-          remainingQuotaBytes: summary.storageQuotaBytes,
-        });
-        item.emailSent = true;
-      } catch (error) {
-        s3Errors.push(`邮件通知失败: ${error instanceof Error ? error.message : "未知错误"}`);
+    const actuallyCleaned =
+      item.deletedMediaCount > 0 ||
+      item.deletedCanvasCount > 0 ||
+      item.deletedWorkbenchCount > 0 ||
+      item.deletedAssetCount > 0;
+
+    if (actuallyCleaned) {
+      if (!user.email) {
+        skippedNoEmail += 1;
+      } else if (mailReady) {
+        try {
+          await sendStorageCleanedEmail({
+            to: user.email,
+            displayName,
+            deletedMediaCount: item.deletedMediaCount,
+            freedBytes: item.freedBytes,
+            deletedCanvasCount: item.deletedCanvasCount,
+            deletedWorkbenchCount: item.deletedWorkbenchCount,
+            deletedAssetCount: item.deletedAssetCount,
+            remainingQuotaBytes: summary.storageQuotaBytes,
+          });
+          item.emailSent = true;
+        } catch (error) {
+          s3Errors.push(`邮件通知失败: ${error instanceof Error ? error.message : "未知错误"}`);
+        }
       }
+      cleanedUsers += 1;
+      freedBytesTotal += item.freedBytes;
     }
 
     if (s3Errors.length > 0) {
       item.error = s3Errors.join("；");
       failedCount += 1;
     }
-    cleanedUsers += 1;
-    freedBytesTotal += item.freedBytes;
     items.push(item);
   }
 

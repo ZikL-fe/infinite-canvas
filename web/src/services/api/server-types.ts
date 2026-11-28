@@ -151,6 +151,9 @@ export type AccountOverviewResponse = {
     storagePermanentBytes?: number;
     storageTimedBytes?: number;
     storageTimedExpiresAt?: string | null;
+    storageGracePeriodDays?: number;
+    storageGraceEndsAt?: string | null;
+    storageExpiryEnabled?: boolean;
     canvasProjectCount: number;
     assetCount: number;
     days: number;

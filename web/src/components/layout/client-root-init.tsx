@@ -31,11 +31,16 @@ export function ClientRootInit({ children }: { children: ReactNode }) {
         if (accessToken || refreshToken) {
             setUserLoading(true);
             void syncRuntimeSettings();
+            if (accessToken) {
+                void syncCloudWorkspace();
+            }
             authApi
                 .me()
                 .then((res) => {
                     setUser(res.user);
-                    void syncCloudWorkspace();
+                    if (!accessToken) {
+                        void syncCloudWorkspace();
+                    }
                 })
                 .catch(() => undefined)
                 .finally(() => setUserLoading(false));

@@ -26,6 +26,9 @@ export type LocalUser = {
     storagePermanentBytes?: number;
     storageTimedBytes?: number;
     storageTimedExpiresAt?: string | null;
+    storageGracePeriodDays?: number;
+    storageGraceEndsAt?: string | null;
+    storageExpiryEnabled?: boolean;
     creditBalance?: number;
     createdAt?: string;
 };

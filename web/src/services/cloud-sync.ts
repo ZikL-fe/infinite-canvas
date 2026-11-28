@@ -50,6 +50,7 @@ let applyingRemote = false;
 let syncInFlight: Promise<void> | null = null;
 let syncQueued = false;
 let cloudWorkspaceSyncing = false;
+let canvasCloudSynced = false;
 const cloudSyncListeners = new Set<() => void>();
 let runtimeSyncInFlight: Promise<boolean> | null = null;
 let profileRefreshInFlight: Promise<void> | null = null;
@@ -102,6 +103,12 @@ function setCloudWorkspaceSyncing(next: boolean) {
     cloudSyncListeners.forEach((listener) => listener());
 }
 
+function setCanvasCloudSynced(next: boolean) {
+    if (canvasCloudSynced === next) return;
+    canvasCloudSynced = next;
+    cloudSyncListeners.forEach((listener) => listener());
+}
+
 /** 订阅云端工作区是否正在同步中（用于在无本地缓存时展示加载态）。 */
 export function useCloudSyncing() {
     return useSyncExternalStore(
@@ -112,6 +119,19 @@ export function useCloudSyncing() {
             };
         },
         () => cloudWorkspaceSyncing,
+    );
+}
+
+/** 订阅当前登录会话的云端画布列表是否已完成首次拉取。 */
+export function useCanvasCloudSynced() {
+    return useSyncExternalStore(
+        (listener) => {
+            cloudSyncListeners.add(listener);
+            return () => {
+                cloudSyncListeners.delete(listener);
+            };
+        },
+        () => canvasCloudSynced,
     );
 }
 const projectSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -425,21 +445,27 @@ export async function syncCloudWorkspace() {
     setCloudWorkspaceSyncing(true);
     syncInFlight = (async () => {
         try {
+            void syncRuntimeSettings();
             await Promise.all([
                 waitForHydration(useCanvasStore),
-                waitForHydration(useAssetStore),
-                syncRuntimeSettings(),
-                authApi
-                    .me()
-                    .then((res) => useUserStore.getState().setUser(res.user))
-                    .catch(() => undefined),
+                ensureSyncMetaHydrated(),
+                !useUserStore.getState().user
+                    ? authApi
+                          .me()
+                          .then((res) => useUserStore.getState().setUser(res.user))
+                          .catch(() => undefined)
+                    : Promise.resolve(),
             ]);
             const currentUser = useUserStore.getState().user;
-            if (!currentUser || !isCloudAuthenticated()) return;
+            if (!currentUser || !isCloudAuthenticated()) {
+                if (isCloudAuthenticated()) setCanvasCloudSynced(true);
+                return;
+            }
 
             // 同浏览器切换不同账号时先清理上一位用户的本地缓存与媒体/工作台日志，避免数据串号
             const lastUid = localStorage.getItem(LAST_SYNC_USER_KEY);
             if (lastUid && lastUid !== currentUser.id) {
+                setCanvasCloudSynced(false);
                 resetCloudSyncSessionState();
                 clearAllSyncCursors();
                 await runWithApplyingRemote(() => {
@@ -451,31 +477,27 @@ export async function syncCloudWorkspace() {
             }
             localStorage.setItem(LAST_SYNC_USER_KEY, currentUser.id);
 
-            await ensureSyncMetaHydrated();
             const preLocalCanvas = useCanvasStore.getState();
             const hasLocalCanvas = preLocalCanvas.projects.length > 0 || preLocalCanvas.deletedProjects.length > 0;
             const canvasSince = hasLocalCanvas ? localStorage.getItem(CANVAS_SYNC_CURSOR_KEY) || undefined : undefined;
 
-            const [remoteCanvas, remoteAssetRes] = await Promise.all([
-                canvasApi.listProjects(false, canvasSince),
-                assetsApi.list(),
+            // 画布列表与素材/工作台并行拉取，但画布结果就绪后立即写入 Store 渲染，不被素材预取与工作台日志同步阻塞
+            const canvasPromise = canvasApi.listProjects(false, canvasSince);
+            const assetsPromise = assetsApi.list();
+            const workbenchPromise = Promise.all([
                 syncWorkbenchLogsWithCloud("image", imageWorkbenchLogStore, sanitizeWorkbenchLogForStorage),
                 syncWorkbenchLogsWithCloud("video", videoWorkbenchLogStore, sanitizeWorkbenchLogForStorage),
             ]);
+            void assetsPromise.catch(() => undefined);
+            void workbenchPromise.catch(() => undefined);
+
+            const remoteCanvas = await canvasPromise;
             const remoteProjects = remoteCanvas.projects as unknown as CanvasProject[];
-            const remoteAssets = remoteAssetRes.assets as unknown as Asset[];
-
             const localCanvas = useCanvasStore.getState();
-            const localAssets = useAssetStore.getState().assets;
-
             const canvasPlan =
                 remoteCanvas.incremental && canvasSince
                     ? mergeProjectsIncremental(localCanvas.projects, localCanvas.deletedProjects, remoteProjects, remoteCanvas.deletedProjects)
                     : mergeProjects(localCanvas.projects, localCanvas.deletedProjects, remoteProjects, remoteCanvas.deletedProjects);
-            const assetPlan = mergeAssets(localAssets, remoteAssets, remoteAssetRes.deletedIds);
-            const assetKeys = assetPlan.merged.flatMap((asset) => (asset.kind === "image" || asset.kind === "video") && asset.data.storageKey ? [asset.data.storageKey] : []);
-            await Promise.all([prefetchUncachedImageUrls(assetKeys), prefetchUncachedMediaUrls(assetKeys)]);
-            const hydratedAssets = await Promise.all(assetPlan.merged.map(hydrateAsset));
 
             const latestDeletedProjectSet = new Set([
                 ...deletedProjectIds,
@@ -489,7 +511,6 @@ export async function syncCloudWorkspace() {
                     mergedDeletedMap.set(item.id, item);
                 }
             }
-            const safeHydratedAssets = hydratedAssets.filter((item) => !deletedAssetIds.has(item.id));
             const projectListChanged =
                 canvasPlan.changed ||
                 mergedProjects.length !== useCanvasStore.getState().projects.length ||
@@ -500,13 +521,32 @@ export async function syncCloudWorkspace() {
                 if (projectListChanged) {
                     useCanvasStore.getState().replaceProjects(mergedProjects, Array.from(mergedDeletedMap.values()));
                 }
-                useAssetStore.getState().replaceAssets(safeHydratedAssets);
             } finally {
                 applyingRemote = false;
             }
             if (remoteCanvas.syncedAt) {
                 localStorage.setItem(CANVAS_SYNC_CURSOR_KEY, remoteCanvas.syncedAt);
             }
+            setCanvasCloudSynced(true);
+
+            // 素材水合、URL 预取与工作台日志同步在画布已可展示后于后台完成
+            const [, remoteAssetRes] = await Promise.all([waitForHydration(useAssetStore), assetsPromise]);
+            const remoteAssets = remoteAssetRes.assets as unknown as Asset[];
+            const localAssets = useAssetStore.getState().assets;
+            const assetPlan = mergeAssets(localAssets, remoteAssets, remoteAssetRes.deletedIds);
+            const assetKeys = assetPlan.merged.flatMap((asset) => (asset.kind === "image" || asset.kind === "video") && asset.data.storageKey ? [asset.data.storageKey] : []);
+            await Promise.all([prefetchUncachedImageUrls(assetKeys), prefetchUncachedMediaUrls(assetKeys)]);
+            const hydratedAssets = await Promise.all(assetPlan.merged.map(hydrateAsset));
+            const safeHydratedAssets = hydratedAssets.filter((item) => !deletedAssetIds.has(item.id));
+
+            applyingRemote = true;
+            try {
+                useAssetStore.getState().replaceAssets(safeHydratedAssets);
+            } finally {
+                applyingRemote = false;
+            }
+
+            await workbenchPromise;
             window.dispatchEvent(new CustomEvent("infinite-canvas:cloud-workspace-synced"));
 
             setCloudSyncHydrated(true);
@@ -534,6 +574,9 @@ export async function syncCloudWorkspace() {
             }
         } catch (error) {
             console.warn("[cloud-sync] 同步工作区失败:", error);
+            if (isCloudAuthenticated()) {
+                setCanvasCloudSynced(true);
+            }
         } finally {
             syncInFlight = null;
             if (syncQueued) {
@@ -703,6 +746,7 @@ export function initCloudSyncListeners() {
     useUserStore.subscribe((state, prevState) => {
         if (!state.accessToken) {
             setCloudSyncHydrated(false);
+            setCanvasCloudSynced(false);
             useConfigStore.getState().clearRuntimeConfig();
             if (prevState.accessToken || prevState.user) {
                 resetCloudSyncSessionState();
@@ -719,6 +763,7 @@ export function initCloudSyncListeners() {
             return;
         }
         if (state.user && state.user.id !== prevState.user?.id) {
+            setCanvasCloudSynced(false);
             void syncCloudWorkspace();
         }
     });

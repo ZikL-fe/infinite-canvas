@@ -347,6 +347,9 @@ export function UserOverviewPanel({ onOpenWallet, onOpenMedia }: { onOpenWallet?
               remainingAfterExpiryBytes: data.storageRemainingAfterExpiryBytes ?? user?.storageRemainingAfterExpiryBytes,
               expiringWillExceed: data.storageExpiringWillExceed ?? user?.storageExpiringWillExceed,
               warningDays: data.storageWarningDays ?? user?.storageWarningDays,
+              gracePeriodDays: data.storageGracePeriodDays ?? user?.storageGracePeriodDays,
+              graceEndsAt: data.storageGraceEndsAt !== undefined ? data.storageGraceEndsAt : user?.storageGraceEndsAt,
+              expiryEnabled: data.storageExpiryEnabled ?? user?.storageExpiryEnabled,
           })
         : null;
     const creditAlertCopy = creditAlert ? formatCreditAlertCopy(t, creditAlert) : null;

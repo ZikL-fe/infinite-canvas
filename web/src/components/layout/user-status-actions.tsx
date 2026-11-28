@@ -64,12 +64,11 @@ export function UserStatusActions({ variant = "default", onOpenShortcuts, onOpen
     const accessToken = useUserStore((state) => state.accessToken);
     const refreshToken = useUserStore((state) => state.refreshToken);
     const userLoading = useUserStore((state) => state.userLoading);
-    const userLoaded = useUserStore((state) => state.userLoaded);
     const clearSession = useUserStore((state) => state.clearSession);
 
     const [walletOpen, setWalletOpen] = useState(false);
 
-    const profilePending = Boolean(user && ((userLoading && !userLoaded) || typeof user.creditBalance !== "number"));
+    const profilePending = Boolean(user && typeof user.creditBalance !== "number");
     const sessionPending = Boolean(!user && (accessToken || refreshToken) && userLoading);
     const usedBytes = user?.storageUsedBytes ?? 0;
     const quotaBytes = user?.storageQuotaBytes ?? 0;
@@ -77,7 +76,7 @@ export function UserStatusActions({ variant = "default", onOpenShortcuts, onOpen
     const locale = i18n.resolvedLanguage as AppLocale;
     const creditAlert = profilePending ? { level: "none" as const } : resolveCreditAlert(user?.creditBalance, user?.lowBalanceThreshold);
     const storageAlert = profilePending
-        ? { level: "none" as const, expired: false, expiringSoon: false, overQuota: false }
+        ? { level: "none" as const, expired: false, expiredOverQuota: false, expiringSoon: false, overQuota: false }
         : resolveStorageAlert({
               usedBytes,
               quotaBytes,
@@ -87,6 +86,9 @@ export function UserStatusActions({ variant = "default", onOpenShortcuts, onOpen
               remainingAfterExpiryBytes: user?.storageRemainingAfterExpiryBytes,
               expiringWillExceed: user?.storageExpiringWillExceed,
               warningDays: user?.storageWarningDays,
+              gracePeriodDays: user?.storageGracePeriodDays,
+              graceEndsAt: user?.storageGraceEndsAt,
+              expiryEnabled: user?.storageExpiryEnabled,
           });
     const creditAlertCopy = profilePending ? null : formatCreditAlertCopy(t, creditAlert);
     const storageAlertCopy = profilePending ? null : formatStorageAlertCopy(t, storageAlert, locale);

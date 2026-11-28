@@ -90,6 +90,9 @@ function sanitizeUser(
     ...(typeof user.storagePermanentBytes === "number" ? { storagePermanentBytes: user.storagePermanentBytes } : {}),
     ...(typeof user.storageTimedBytes === "number" ? { storageTimedBytes: user.storageTimedBytes } : {}),
     ...(user.storageTimedExpiresAt !== undefined ? { storageTimedExpiresAt: user.storageTimedExpiresAt } : {}),
+    ...(typeof user.storageGracePeriodDays === "number" ? { storageGracePeriodDays: user.storageGracePeriodDays } : {}),
+    ...(user.storageGraceEndsAt !== undefined ? { storageGraceEndsAt: user.storageGraceEndsAt } : {}),
+    ...(typeof user.storageExpiryEnabled === "boolean" ? { storageExpiryEnabled: user.storageExpiryEnabled } : {}),
     createdAt: user.createdAt,
   };
 }

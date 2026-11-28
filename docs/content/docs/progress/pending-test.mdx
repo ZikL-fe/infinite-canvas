@@ -7,6 +7,14 @@ description: Implemented changes that still need manual verification
 
 The current release needs manual verification in these areas:
 
+- 首屏积分显示、令牌自动续期与画布列表加载优化：
+  - **顶栏缓存积分与 `/auth/me` 401 自动续期**：刷新页面后确认顶栏立即展示本地缓存的积分余额并后台静默更新（不再长时间卡在「积分 加载中」）；在 `accessToken` 过期后重新打开页面，确认 `/api/auth/me` 可自动触发 `refresh` 续期并正常完成云端工作区同步；
+  - **画布列表首屏即刻渲染与加载动画**：清空本地缓存或切换设备后打开 `/canvas`，确认首次云端同步完成前显示加载动画（不再先闪现空白/无画布文案），且画布列表在接口返回后立刻渲染，不再被素材缩略图预缓存与工作台日志同步阻塞 5~6 秒；未登录或云端确实无画布时仍正常展示空状态。
+
+- 云端存储过期宽限期计算与用户首页/控制台提示修复：
+  - **后端过期与宽限期边界**：确认存在已撤销（`revoked`）且过期的存储包时不再影响宽限期截止时间 `graceEndsAt`；确认有效配额归零且存在待删媒体时，若 S3 删除失败不会提前软删除画布/记录/资产或写入 `storageCleanedAt`；确认用户侧 `/api/account/overview`、`/api/account/profile`、`/api/auth/me`、`/api/storage/grants` 均返回 `storageGracePeriodDays`、`storageGraceEndsAt`、`storageExpiryEnabled`；
+  - **首页顶栏与控制台宽限期展示**：在配额临期、已过期（宽限期内/已过宽限期）以及「永久基础配额 + 已过期限时包导致超额」场景下，检查首页顶栏悬停气泡、`/console` 个人概览页与「我的云端媒体」顶部预警提示，确认均展示剩余到期天数与具体宽限期天数/截止时间。
+
 - 服务端计费、存储配额、限流、上传安全、SSRF 与本地 Agent URL 引导安全加固：
   - **流式文本中断兜底计费**：发起付费文本 SSE 对话并在收到部分输出后、最终 `usage` 返回前主动中止连接，确认服务端按预估输入与已输出字符数结算扣费；在首个内容分片到达前立刻中止时仍正常退还预留额度；
   - **对象存储配额与存储兑换码限流**：验证 `/api/storage/presign-upload` 拒绝 `bytes <= 0` 或缺失大小并绑定 S3 `Content-Length`，`/api/storage/confirm` 拒绝重复确认已 `active` 的记录（`409`）且并发 `/confirm`、`/thumbnail/:mediaId`、`POST /webdav/upload` 均受事务行锁约束无法超额写入；连续请求 `POST /api/storage/redeem` 确认正常触发限流返回 `429`；
