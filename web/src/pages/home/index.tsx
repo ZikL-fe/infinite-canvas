@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 
 function Highlighter({ action, color, children }: { action: "highlight" | "underline"; color: string; children?: ReactNode }) {
     return (
-        <span className="relative inline-block px-1">
+        <span className="relative inline px-0.5">
             {action === "highlight" ? (
                 <span className="absolute inset-x-0 bottom-0 top-1 rounded-sm opacity-45" style={{ backgroundColor: color }} />
             ) : (

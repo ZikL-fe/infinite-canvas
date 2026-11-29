@@ -574,10 +574,22 @@ export default function ImagePage() {
                 "image",
             );
             await refreshLogs();
-            if (previewLog && deletingIds.includes(previewLog.id)) {
+            const deletingSet = new Set(deletingIds);
+            if (previewLog && deletingSet.has(previewLog.id)) {
                 setPreviewLog(null);
-                setActiveSingleLogId((prev) => (prev === previewLog.id ? null : prev));
             }
+            setActiveSingleLogId((prev) => (prev && deletingSet.has(prev) ? null : prev));
+            setLiveSingleJobs((prev) => {
+                let changed = false;
+                const next = { ...prev };
+                for (const id of deletingIds) {
+                    if (id in next) {
+                        delete next[id];
+                        changed = true;
+                    }
+                }
+                return changed ? next : prev;
+            });
             setSelectedLogIds([]);
             setDeleteConfirmOpen(false);
             message.success(t("common.deletedCount", { count: deletingIds.length }));
@@ -1816,7 +1828,7 @@ export default function ImagePage() {
                 title={t("workbench.deleteLogs")}
                 open={deleteConfirmOpen}
                 closable={!deletingLogs}
-                maskClosable={!deletingLogs}
+                mask={{ closable: !deletingLogs }}
                 confirmLoading={deletingLogs}
                 onCancel={() => !deletingLogs && setDeleteConfirmOpen(false)}
                 onOk={() => void deleteSelectedLogs()}

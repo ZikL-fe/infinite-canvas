@@ -469,7 +469,7 @@ export default function AdminPage() {
             <Drawer
                 open={mobileMenuOpen}
                 placement="left"
-                width={260}
+                size={260}
                 title={isAdmin ? t("admin.nav.adminDrawerTitle") : t("admin.nav.personalDrawerTitle")}
                 onClose={() => setMobileMenuOpen(false)}
                 styles={{ body: { padding: 12 } }}

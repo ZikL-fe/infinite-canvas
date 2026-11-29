@@ -44,6 +44,18 @@ export default function PromptsPage() {
             navigate("/auth?redirect=/prompts");
             return;
         }
+        const normalizedTitle = item.title.trim();
+        const normalizedContent = item.prompt.trim();
+        const alreadySaved = useAssetStore.getState().assets.some(
+            (asset) =>
+                asset.kind === "text" &&
+                ((item.id && asset.metadata?.promptId === item.id) ||
+                    (asset.title.trim() === normalizedTitle && asset.data.content.trim() === normalizedContent)),
+        );
+        if (alreadySaved) {
+            message.info(t("common.alreadyInAssets"));
+            return;
+        }
         addAsset({ kind: "text", title: item.title, coverUrl: item.coverUrl, tags: item.tags, source: item.category, data: { content: item.prompt }, metadata: { source: "prompt-library", promptId: item.id, githubUrl: item.githubUrl } });
         message.success(t("common.addedToAssets"));
     };

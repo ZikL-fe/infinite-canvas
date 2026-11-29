@@ -1,5 +1,5 @@
 /** 管理后台对象存储配置面板：配置 S3/R2/OSS/COS 存储参数并支持连通性探测与直传测试。 */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Card, Col, Form, Input, Row, Select, Space, Spin, Switch, Tag, Typography, Upload } from "antd";
 import type { UploadProps } from "antd";
 import { Save, UploadCloud, Wifi } from "lucide-react";
@@ -12,6 +12,7 @@ export function AdminStorageSettingsPanel() {
     const { message } = App.useApp();
 
     const [form] = Form.useForm<S3StorageConfigForm>();
+    const mountedRef = useRef(true);
     const [preview, setPreview] = useState("");
     const [configured, setConfigured] = useState(false);
     const [loading, setLoading] = useState(true);
@@ -19,10 +20,18 @@ export function AdminStorageSettingsPanel() {
     const [testing, setTesting] = useState(false);
     const [uploadingTest, setUploadingTest] = useState(false);
 
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
+
     const loadStorageSettings = useCallback(async () => {
         setLoading(true);
         try {
             const res = await adminApi.getStorageSettings();
+            if (!mountedRef.current) return;
             setConfigured(res.configured);
             setPreview(res.config.secretAccessKeyPreview);
             form.setFieldsValue({
@@ -36,9 +45,11 @@ export function AdminStorageSettingsPanel() {
                 forcePathStyle: res.config.forcePathStyle,
             });
         } catch (error) {
-            message.error(error instanceof Error ? error.message : t("admin.messages.loadStorageFailed"));
+            if (mountedRef.current) {
+                message.error(error instanceof Error ? error.message : t("admin.messages.loadStorageFailed"));
+            }
         } finally {
-            setLoading(false);
+            if (mountedRef.current) setLoading(false);
         }
     }, [form, message, t]);
 
@@ -109,7 +120,7 @@ export function AdminStorageSettingsPanel() {
                         type="info"
                         showIcon
                         className="mb-4"
-                        message={t("admin.storageTab.corsTitle")}
+                        title={t("admin.storageTab.corsTitle")}
                         description={t("admin.storageTab.corsDesc")}
                     />
                     <Form

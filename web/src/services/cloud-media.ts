@@ -1,6 +1,4 @@
 /** 云端媒体读写桥接：负责对象存储直传/读取/清理，并将 AI 生成素材自动归档至已授权的 WebDAV。 */
-import { message as antdMessage } from "antd";
-
 import i18n from "@/i18n";
 import { authApi, storageApi } from "@/services/api/server";
 import { useConfigStore } from "@/stores/use-config-store";
@@ -9,6 +7,7 @@ import { useUserStore } from "@/stores/use-user-store";
 type CloudKind = "image" | "video" | "audio" | "file";
 export type WorkspaceChangeScope = "canvas" | "image" | "video" | "assets" | "media" | "all";
 export const WORKSPACE_CHANGED_EVENT = "infinite-canvas:workspace-data-changed";
+export const CLOUD_STORAGE_WARNING_EVENT = "infinite-canvas:cloud-storage-warning";
 
 const inFlightUrls = new Map<string, Promise<string>>();
 const inFlightBlobs = new Map<string, Promise<Blob | null>>();
@@ -82,11 +81,10 @@ export function notifyCloudStorageQuotaExceeded() {
     const now = Date.now();
     if (now - lastQuotaWarningAt < 3500) return;
     lastQuotaWarningAt = now;
-    if (isUserCloudQuotaExpired()) {
-        antdMessage.warning(i18n.t("cloud.quotaExpiredWarning"));
-        return;
+    const text = isUserCloudQuotaExpired() ? i18n.t("cloud.quotaExpiredWarning") : i18n.t("cloud.quotaExceededWarning");
+    if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent<string>(CLOUD_STORAGE_WARNING_EVENT, { detail: text }));
     }
-    antdMessage.warning(i18n.t("cloud.quotaExceededWarning"));
 }
 
 /** 标记云端工作区首次全量同步是否已完成水合。 */

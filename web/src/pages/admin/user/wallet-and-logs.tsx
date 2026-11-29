@@ -186,7 +186,7 @@ export function MyWalletPanel({ compact = false, onOpenLogs }: { compact?: boole
                     description={creditAlertCopy.description}
                 />
             ) : null}
-            <Card size={compact ? "small" : "default"} loading={!initialized && loading}>
+            <Card size={compact ? "small" : "medium"} loading={!initialized && loading}>
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex flex-wrap items-center gap-6">
                         <Tooltip title={t("userPanels.overview.exactBalance", { value: formatExactCredits(balance) })}>
@@ -205,7 +205,7 @@ export function MyWalletPanel({ compact = false, onOpenLogs }: { compact?: boole
                             </Button>
                         ) : null}
                     </div>
-                    <Space.Compact className={compact ? "w-full! sm:w-[310px]!" : "w-full! sm:w-[360px]!"}>
+                    <Space.Compact className={compact ? "w-full! sm:w-[380px]!" : "w-full! sm:w-[440px]!"}>
                         <Input
                             value={redeemCode}
                             placeholder={t("userPanels.wallet.codePlaceholder")}
@@ -228,7 +228,7 @@ export function MyWalletPanel({ compact = false, onOpenLogs }: { compact?: boole
                         label: t("userPanels.wallet.tabRecharge"),
                         children: (
                             <Card
-                                size={compact ? "small" : "default"}
+                                size={compact ? "small" : "medium"}
                                 title={t("userPanels.wallet.cardTitle", { count: summary.recordCount })}
                                 extra={
                                     <Button size="small" icon={<RefreshCw className="size-3.5" />} loading={loading} onClick={() => void loadLedger(page, reasonFilter, dateRange, pageSize, true)}>
@@ -366,7 +366,7 @@ export function MyWalletPanel({ compact = false, onOpenLogs }: { compact?: boole
                         children: (
                             <div className="flex flex-col gap-4">
                                 <Card
-                                    size={compact ? "small" : "default"}
+                                    size={compact ? "small" : "medium"}
                                     loading={!inviteData && inviteLoading}
                                     title={
                                         <Space size={8} wrap>
@@ -460,7 +460,7 @@ export function MyWalletPanel({ compact = false, onOpenLogs }: { compact?: boole
                                     </div>
                                 </Card>
 
-                                <Card size={compact ? "small" : "default"} title={t("userPanels.wallet.inviteesCardTitle", { count: inviteData?.invitedCount ?? 0 })}>
+                                <Card size={compact ? "small" : "medium"} title={t("userPanels.wallet.inviteesCardTitle", { count: inviteData?.invitedCount ?? 0 })}>
                                     <Table<AccountInviteItem>
                                         rowKey="id"
                                         size="small"

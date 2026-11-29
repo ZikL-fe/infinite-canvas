@@ -100,11 +100,10 @@ export function UserDetailDrawer({
     useEffect(() => {
         if (!userId) {
             setDetail(null);
-            passwordForm.resetFields();
             return;
         }
         void loadDetail(userId);
-    }, [loadDetail, passwordForm, refreshKey, userId]);
+    }, [loadDetail, refreshKey, userId]);
 
     const handleQuickUpdate = async (payload: { role?: "admin" | "user"; status?: "active" | "disabled" }) => {
         if (!detail || updating) return;

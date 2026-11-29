@@ -23,16 +23,21 @@ export default function AuthPage() {
     const [submitting, setSubmitting] = useState(false);
     const [loginForm] = Form.useForm<{ account: string; password: string }>();
     const [registerForm] = Form.useForm<{ username: string; displayName?: string; email?: string; emailCode?: string; inviteCode?: string; password: string }>();
-    const registerEmailWatch = Form.useWatch("email", registerForm);
+    const registerEmailWatch = Form.useWatch("email", activeTab === "register" ? registerForm : undefined);
     const registerCodeSender = useEmailCodeSender();
     const urlInviteCode = (searchParams.get("invite") || searchParams.get("ref") || "").trim().toUpperCase();
 
     useEffect(() => {
         if (urlInviteCode) {
             setActiveTab("register");
+        }
+    }, [urlInviteCode]);
+
+    useEffect(() => {
+        if (urlInviteCode && activeTab === "register") {
             registerForm.setFieldValue("inviteCode", urlInviteCode);
         }
-    }, [registerForm, urlInviteCode]);
+    }, [activeTab, registerForm, urlInviteCode]);
 
     const [resetOpen, setResetOpen] = useState(false);
     const [resetting, setResetting] = useState(false);
@@ -205,7 +210,7 @@ export default function AuthPage() {
                         type="info"
                         showIcon
                         className="mb-4"
-                        message={t("auth.bootstrapAlertTitle")}
+                        title={t("auth.bootstrapAlertTitle")}
                         description={t("auth.bootstrapAlertDescription")}
                     />
                 ) : null}
@@ -240,7 +245,7 @@ export default function AuthPage() {
                             key: "register",
                             label: isBootstrap ? t("auth.createAdminTab") : t("auth.registerTab"),
                             children: registerClosed ? (
-                                <Alert type="warning" showIcon message={t("auth.registerClosedTitle")} description={t("auth.registerClosedDescription")} />
+                                <Alert type="warning" showIcon title={t("auth.registerClosedTitle")} description={t("auth.registerClosedDescription")} />
                             ) : (
                                 <Form form={registerForm} layout="vertical" onFinish={handleRegister}>
                                     <Form.Item
@@ -337,7 +342,7 @@ export default function AuthPage() {
                     <Alert
                         type="warning"
                         showIcon
-                        message={t("auth.mailDisabledTitle")}
+                        title={t("auth.mailDisabledTitle")}
                         description={t("auth.mailDisabledDescription")}
                     />
                 ) : (

@@ -115,6 +115,11 @@ export function getAntThemeConfig(dark: boolean): ThemeConfig {
                 handleColor: color.primary,
                 handleActiveColor: color.primaryHover,
             },
+            Switch: {
+                colorPrimary: dark ? "#22c55e" : color.primary,
+                colorPrimaryHover: dark ? "#16a34a" : color.primaryHover,
+                handleBg: "#ffffff",
+            },
             Table: {
                 rowSelectedBg: color.tableSelectedBg,
                 rowSelectedHoverBg: color.tableSelectedHoverBg,

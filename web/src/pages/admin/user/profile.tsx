@@ -579,7 +579,7 @@ export function ProfileSecurityPanel() {
                         type="info"
                         showIcon
                         className="mb-4"
-                        message={t("userPanels.profile.mailDisabledTitle")}
+                        title={t("userPanels.profile.mailDisabledTitle")}
                         description={t("userPanels.profile.mailDisabledDesc")}
                     />
                 ) : !detail?.email ? (
@@ -587,7 +587,7 @@ export function ProfileSecurityPanel() {
                         type="warning"
                         showIcon
                         className="mb-4"
-                        message={t("userPanels.profile.noEmailTitle")}
+                        title={t("userPanels.profile.noEmailTitle")}
                         description={t("userPanels.profile.noEmailDesc")}
                     />
                 ) : null}

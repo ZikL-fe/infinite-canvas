@@ -660,7 +660,7 @@ export default function AssetsPage() {
                 title={t("assets.deleteTitle")}
                 open={Boolean(deletingAsset)}
                 closable={!deleting}
-                maskClosable={!deleting}
+                mask={{ closable: !deleting }}
                 confirmLoading={deleting}
                 onCancel={() => !deleting && setDeletingAsset(null)}
                 onOk={() => void confirmDelete()}

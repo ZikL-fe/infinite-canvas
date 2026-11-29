@@ -504,7 +504,7 @@ export function MyMediaPanel() {
                         <div className="w-full min-w-0 sm:min-w-[220px] sm:flex-1">
                             <Progress percent={quotaPercent} status={quotaExceeded ? "exception" : "active"} />
                         </div>
-                        <Space.Compact className="w-full! sm:w-[340px]!">
+                        <Space.Compact className="w-full! sm:w-[440px]!">
                             <Input
                                 value={storageRedeemCode}
                                 placeholder={t("userPanels.myMedia.codePlaceholder")}

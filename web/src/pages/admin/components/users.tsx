@@ -46,14 +46,14 @@ export function AdminUsersPanel() {
 
     const [creditUser, setCreditUser] = useState<AdminUserItem | null>(null);
     const [creditForm] = Form.useForm<UserCreditForm>();
-    const creditModeWatch = Form.useWatch("mode", creditForm) || "add";
-    const creditAmountWatch = Form.useWatch("amount", creditForm);
+    const creditModeWatch = Form.useWatch("mode", creditUser ? creditForm : undefined) || "add";
+    const creditAmountWatch = Form.useWatch("amount", creditUser ? creditForm : undefined);
     const [creditSaving, setCreditSaving] = useState(false);
 
     const [quotaUser, setQuotaUser] = useState<AdminUserItem | null>(null);
     const [quotaForm] = Form.useForm<UserStorageQuotaForm>();
-    const quotaMbWatch = Form.useWatch("quotaMb", quotaForm);
-    const quotaExpiresAtWatch = Form.useWatch("expiresAt", quotaForm);
+    const quotaMbWatch = Form.useWatch("quotaMb", quotaUser ? quotaForm : undefined);
+    const quotaExpiresAtWatch = Form.useWatch("expiresAt", quotaUser ? quotaForm : undefined);
     const [quotaSaving, setQuotaSaving] = useState(false);
     const [grants, setGrants] = useState<StorageGrantItem[]>([]);
     const [grantsLoading, setGrantsLoading] = useState(false);
@@ -103,9 +103,24 @@ export function AdminUsersPanel() {
         }
     };
 
+    useEffect(() => {
+        if (!creditUser) return;
+        creditForm.setFieldsValue({ mode: "add", amount: 100, note: "" });
+    }, [creditForm, creditUser]);
+
+    useEffect(() => {
+        if (!quotaUser) return;
+        const baseQuotaBytes = quotaUser.baseStorageQuotaBytes ?? quotaUser.storageQuotaBytes ?? 0;
+        const baseExpiresAt = quotaUser.baseStorageQuotaExpiresAt !== undefined ? quotaUser.baseStorageQuotaExpiresAt : quotaUser.storageQuotaExpiresAt;
+        quotaForm.setFieldsValue({
+            quotaMb: baseQuotaBytes > 0 ? Math.round((baseQuotaBytes / (1024 * 1024)) * 100) / 100 : 0,
+            expiresAt: baseExpiresAt ? dayjs(baseExpiresAt) : null,
+            recalculateUsedBytes: false,
+        });
+    }, [quotaForm, quotaUser]);
+
     const openAdjustCredits = (record: AdminUserItem) => {
         setCreditUser(record);
-        creditForm.setFieldsValue({ mode: "add", amount: 100, note: "" });
     };
 
     const loadUserStorageGrants = async (userId: string) => {
@@ -123,13 +138,6 @@ export function AdminUsersPanel() {
     const openConfigStorageQuota = (record: AdminUserItem) => {
         setQuotaUser(record);
         setGrants([]);
-        const baseQuotaBytes = record.baseStorageQuotaBytes ?? record.storageQuotaBytes ?? 0;
-        const baseExpiresAt = record.baseStorageQuotaExpiresAt !== undefined ? record.baseStorageQuotaExpiresAt : record.storageQuotaExpiresAt;
-        quotaForm.setFieldsValue({
-            quotaMb: baseQuotaBytes > 0 ? Math.round((baseQuotaBytes / (1024 * 1024)) * 100) / 100 : 0,
-            expiresAt: baseExpiresAt ? dayjs(baseExpiresAt) : null,
-            recalculateUsedBytes: false,
-        });
         void loadUserStorageGrants(record.id);
     };
 
@@ -555,6 +563,7 @@ export function AdminUsersPanel() {
 
             <Modal
                 open={Boolean(quotaUser)}
+                destroyOnHidden
                 centered
                 styles={{ body: { maxHeight: "calc(100vh - 180px)", overflowY: "auto" } }}
                 zIndex={1020}
@@ -573,7 +582,7 @@ export function AdminUsersPanel() {
                         type="info"
                         showIcon
                         className="mb-4"
-                        message={t("admin.modals.quota.alertTitle", {
+                        title={t("admin.modals.quota.alertTitle", {
                             used: formatBytes(quotaUser?.storageUsedBytes ?? 0),
                             total: formatBytes(quotaUser?.storageQuotaBytes ?? 0),
                         })}
@@ -744,6 +753,7 @@ export function AdminUsersPanel() {
 
             <Modal
                 open={Boolean(creditUser)}
+                destroyOnHidden
                 centered
                 styles={{ body: { maxHeight: "calc(100vh - 180px)", overflowY: "auto" } }}
                 zIndex={1020}
@@ -774,7 +784,7 @@ export function AdminUsersPanel() {
                             type="warning"
                             showIcon
                             className="mb-4"
-                            message={t("admin.modals.credit.clearAlertTitle", { balance: creditUser?.creditBalance ?? 0 })}
+                            title={t("admin.modals.credit.clearAlertTitle", { balance: creditUser?.creditBalance ?? 0 })}
                             description={t("admin.modals.credit.clearAlertDesc")}
                         />
                     ) : (

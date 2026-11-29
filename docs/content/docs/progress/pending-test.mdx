@@ -7,6 +7,11 @@ description: Implemented changes that still need manual verification
 
 The current release needs manual verification in these areas:
 
+- 全站深色开关样式、工作台交互缺陷与 Ant Design v6 控制台警告清理：
+  - **深色模式 `<Switch>` 开关**：在深色主题下查看 `/admin/storage`、`/admin/settings-storage-expiry`、`/admin/settings-announcements` 与 `/image`（透明背景），确认开启态圆点明确位于右侧且轨道高亮可区分；
+  - **视频/生图/提示词/成果工作台**：在 `/video` 确认未选模型时「开始生成」禁用、首次进入宽高与 `720p` 对齐（不再残留 `2048×1152`）且无多余 `p` 后缀；在 `/image` 删除当前展示记录后右侧「生成结果」同步清空；在 `/prompts` 重复点击「存资产」提示已存在而不创建重复资产；在 `/results` 刷新时顶部配额优先显示本地缓存；
+  - **控制台零警告与交互细节**：巡检 `/`、`/canvas`、`/assets`、`/console/wallet`、`/console/my-media` 与 `/admin/*`，确认浏览器控制台无 AntD `Alert/Modal/Drawer/Card/Timeline` 废弃属性与 `useForm` 未挂载警告；切换英文模式确认顶栏导航不溢出、兑换码输入框占位符不被截断、后台发布公告不再在当前管理页自动弹出全局公告遮挡操作按钮。
+
 - 首屏积分显示、令牌自动续期与画布列表加载优化：
   - **顶栏缓存积分与 `/auth/me` 401 自动续期**：刷新页面后确认顶栏立即展示本地缓存的积分余额并后台静默更新（不再长时间卡在「积分 加载中」）；在 `accessToken` 过期后重新打开页面，确认 `/api/auth/me` 可自动触发 `refresh` 续期并正常完成云端工作区同步；
   - **画布列表首屏即刻渲染与加载动画**：清空本地缓存或切换设备后打开 `/canvas`，确认首次云端同步完成前显示加载动画（不再先闪现空白/无画布文案），且画布列表在接口返回后立刻渲染，不再被素材缩略图预缓存与工作台日志同步阻塞 5~6 秒；未登录或云端确实无画布时仍正常展示空状态。

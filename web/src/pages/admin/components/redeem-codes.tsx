@@ -45,8 +45,24 @@ export function AdminRedeemCodesPanel() {
     const [createForm] = Form.useForm<CreateRedeemForm>();
     const [creating, setCreating] = useState(false);
     const [generatedCodes, setGeneratedCodes] = useState<string[]>([]);
-    const countWatch = Form.useWatch("count", createForm) ?? 1;
-    const kindWatch = Form.useWatch("kind", createForm) ?? "credits";
+    const countWatch = Form.useWatch("count", createOpen ? createForm : undefined) ?? 1;
+    const kindWatch = Form.useWatch("kind", createOpen ? createForm : undefined) ?? activeKind;
+
+    useEffect(() => {
+        if (!createOpen) return;
+        createForm.setFieldsValue({
+            name: "",
+            kind: activeKind,
+            count: 1,
+            credits: 100,
+            storageQuotaMb: 1024,
+            storageDurationDays: 30,
+            prefix: activeKind === "storage" ? "ST" : "IC",
+            customCode: "",
+            expiresAt: null,
+            note: "",
+        });
+    }, [activeKind, createForm, createOpen]);
 
     const loadRedeemCodes = useCallback(
         async (
@@ -100,7 +116,6 @@ export function AdminRedeemCodesPanel() {
             });
             setGeneratedCodes(res.items.map((item) => item.code));
             setCreateOpen(false);
-            createForm.resetFields();
             message.success(t("admin.messages.redeemCreated", { count: res.items.length }));
             setSelectedIds([]);
             if (kind !== activeKind) {
@@ -168,7 +183,7 @@ export function AdminRedeemCodesPanel() {
                         showIcon
                         closable
                         onClose={() => setGeneratedCodes([])}
-                        message={t("admin.redeemTab.generatedAlertTitle", { count: generatedCodes.length })}
+                        title={t("admin.redeemTab.generatedAlertTitle", { count: generatedCodes.length })}
                         description={
                             <div className="mt-2 flex flex-col gap-2">
                                 <Input.TextArea value={generatedCodes.join("\n")} readOnly autoSize={{ minRows: 2, maxRows: 6 }} />
@@ -229,21 +244,7 @@ export function AdminRedeemCodesPanel() {
                             <Button
                                 type="primary"
                                 icon={<Plus className="size-4" />}
-                                onClick={() => {
-                                    createForm.setFieldsValue({
-                                        name: "",
-                                        kind: activeKind,
-                                        count: 1,
-                                        credits: 100,
-                                        storageQuotaMb: 1024,
-                                        storageDurationDays: 30,
-                                        prefix: activeKind === "storage" ? "ST" : "IC",
-                                        customCode: "",
-                                        expiresAt: null,
-                                        note: "",
-                                    });
-                                    setCreateOpen(true);
-                                }}
+                                onClick={() => setCreateOpen(true)}
                             >
                                 {activeKind === "storage" ? t("admin.redeemTab.createStorageBtn") : t("admin.redeemTab.createCreditsBtn")}
                             </Button>
@@ -503,6 +504,7 @@ export function AdminRedeemCodesPanel() {
 
             <Modal
                 open={createOpen}
+                destroyOnHidden
                 centered
                 styles={{ body: { maxHeight: "calc(100vh - 180px)", overflowY: "auto" } }}
                 title={t("admin.modals.redeem.title")}

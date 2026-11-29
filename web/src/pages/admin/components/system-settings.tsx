@@ -1,5 +1,5 @@
 /** 管理后台系统设置面板：统一管理认证策略、邮件服务、WebDAV、过期存储清理与统计日志设置。 */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Card, Col, Form, Input, InputNumber, Popconfirm, Row, Space, Spin, Switch, Table, Tag, Typography } from "antd";
 import dayjs from "dayjs";
 import { HardDrive, Mail, RefreshCw, Save, Send, Trash2, Wifi } from "lucide-react";
@@ -68,8 +68,11 @@ export function AdminSystemSettingsPanel({ section }: { section: SystemSettingsS
 
     const [inviteForm] = Form.useForm<PlatformInvitePolicy>();
     const [inviteSaving, setInviteSaving] = useState(false);
+    const activeSectionRef = useRef(section);
+    activeSectionRef.current = section;
 
     const loadSettings = useCallback(async () => {
+        const targetSection = section;
         setLoading(true);
         try {
             const [authRes, inviteRes, webdavRes, mailRes, expiryRes, analyticsRes] = await Promise.all([
@@ -80,61 +83,77 @@ export function AdminSystemSettingsPanel({ section }: { section: SystemSettingsS
                 adminApi.getStorageExpirySettings(),
                 adminApi.getAnalyticsSettings(),
             ]);
+            if (activeSectionRef.current !== targetSection) return;
             setAllowRegister(authRes.allowRegister);
             setRequireEmailOnRegister(authRes.requireEmailOnRegister);
-            rateLimitForm.setFieldsValue(authRes.rateLimit);
-            inviteForm.setFieldsValue({
-                enabled: inviteRes.enabled,
-                rebatePercent: inviteRes.rebatePercent,
-                includeAdminAdjust: inviteRes.includeAdminAdjust,
-            });
             setWebdavPasswordPreview(webdavRes.passwordPreview);
-            webdavForm.setFieldsValue({
-                enabled: webdavRes.enabled,
-                url: webdavRes.url,
-                username: webdavRes.username,
-                password: "",
-                baseDirectory: webdavRes.baseDirectory,
-                autoAssignNewUsers: webdavRes.autoAssignNewUsers,
-            });
             setMailPasswordPreview(mailRes.passwordPreview);
             setMailReady(mailRes.ready);
-            mailForm.setFieldsValue({
-                enabled: mailRes.enabled,
-                host: mailRes.host,
-                port: mailRes.port,
-                secure: mailRes.secure,
-                username: mailRes.username,
-                password: "",
-                fromName: mailRes.fromName,
-                fromAddress: mailRes.fromAddress,
-                lowBalanceAlertEnabled: mailRes.lowBalanceAlertEnabled,
-                lowBalanceThreshold: mailRes.lowBalanceThreshold,
-                lowBalanceCooldownHours: mailRes.lowBalanceCooldownHours,
-            });
             setStorageExpiryEnabled(expiryRes.enabled);
-            storageExpiryForm.setFieldsValue({
-                enabled: expiryRes.enabled,
-                gracePeriodDays: expiryRes.gracePeriodDays,
-                preExpiryWarnDays: expiryRes.preExpiryWarnDays,
-                cleanupWorkspaceData: expiryRes.cleanupWorkspaceData,
-                exemptAdmins: expiryRes.exemptAdmins,
-                cleanupOverQuotaWithoutExpiry: expiryRes.cleanupOverQuotaWithoutExpiry,
-            });
-            analyticsForm.setFieldsValue({
-                sampleIntervalMinutes: analyticsRes.sampleIntervalMinutes,
-                logRetentionDays: analyticsRes.logRetentionDays,
-            });
+            if (targetSection === "auth") {
+                rateLimitForm.setFieldsValue(authRes.rateLimit);
+            } else if (targetSection === "invite") {
+                inviteForm.setFieldsValue({
+                    enabled: inviteRes.enabled,
+                    rebatePercent: inviteRes.rebatePercent,
+                    includeAdminAdjust: inviteRes.includeAdminAdjust,
+                });
+            } else if (targetSection === "webdav") {
+                webdavForm.setFieldsValue({
+                    enabled: webdavRes.enabled,
+                    url: webdavRes.url,
+                    username: webdavRes.username,
+                    password: "",
+                    baseDirectory: webdavRes.baseDirectory,
+                    autoAssignNewUsers: webdavRes.autoAssignNewUsers,
+                });
+            } else if (targetSection === "mail") {
+                mailForm.setFieldsValue({
+                    enabled: mailRes.enabled,
+                    host: mailRes.host,
+                    port: mailRes.port,
+                    secure: mailRes.secure,
+                    username: mailRes.username,
+                    password: "",
+                    fromName: mailRes.fromName,
+                    fromAddress: mailRes.fromAddress,
+                    lowBalanceAlertEnabled: mailRes.lowBalanceAlertEnabled,
+                    lowBalanceThreshold: mailRes.lowBalanceThreshold,
+                    lowBalanceCooldownHours: mailRes.lowBalanceCooldownHours,
+                });
+            } else if (targetSection === "storage-expiry") {
+                storageExpiryForm.setFieldsValue({
+                    enabled: expiryRes.enabled,
+                    gracePeriodDays: expiryRes.gracePeriodDays,
+                    preExpiryWarnDays: expiryRes.preExpiryWarnDays,
+                    cleanupWorkspaceData: expiryRes.cleanupWorkspaceData,
+                    exemptAdmins: expiryRes.exemptAdmins,
+                    cleanupOverQuotaWithoutExpiry: expiryRes.cleanupOverQuotaWithoutExpiry,
+                });
+            } else if (targetSection === "analytics") {
+                analyticsForm.setFieldsValue({
+                    sampleIntervalMinutes: analyticsRes.sampleIntervalMinutes,
+                    logRetentionDays: analyticsRes.logRetentionDays,
+                });
+            }
         } catch (error) {
-            message.error(error instanceof Error ? error.message : t("admin.messages.loadSettingsFailed"));
+            if (activeSectionRef.current === targetSection) {
+                message.error(error instanceof Error ? error.message : t("admin.messages.loadSettingsFailed"));
+            }
         } finally {
-            setLoading(false);
+            if (activeSectionRef.current === targetSection) {
+                setLoading(false);
+            }
         }
-    }, [analyticsForm, inviteForm, mailForm, message, rateLimitForm, storageExpiryForm, t, webdavForm]);
+    }, [analyticsForm, inviteForm, mailForm, message, rateLimitForm, section, storageExpiryForm, t, webdavForm]);
 
     useEffect(() => {
+        activeSectionRef.current = section;
         void loadSettings();
-    }, [loadSettings]);
+        return () => {
+            activeSectionRef.current = "" as SystemSettingsSection;
+        };
+    }, [loadSettings, section]);
 
     const handleUpdateAuthPolicy = async (patch: { allowRegister?: boolean; requireEmailOnRegister?: boolean }) => {
         setAuthPolicySaving(true);
@@ -419,7 +438,7 @@ export function AdminSystemSettingsPanel({ section }: { section: SystemSettingsS
                             type="info"
                             showIcon
                             className="mb-4"
-                            message={t("admin.settingsTab.auth.rateLimitAlertTitle")}
+                            title={t("admin.settingsTab.auth.rateLimitAlertTitle")}
                             description={t("admin.settingsTab.auth.rateLimitAlertDesc")}
                         />
                         <Form
@@ -493,7 +512,7 @@ export function AdminSystemSettingsPanel({ section }: { section: SystemSettingsS
                         type="info"
                         showIcon
                         className="mb-4"
-                        message={t("admin.settingsTab.invite.alertTitle")}
+                        title={t("admin.settingsTab.invite.alertTitle")}
                         description={t("admin.settingsTab.invite.alertDesc")}
                     />
                     <Form
@@ -1004,7 +1023,7 @@ export function AdminSystemSettingsPanel({ section }: { section: SystemSettingsS
                     type="info"
                     showIcon
                     className="mb-4"
-                    message={t("admin.settingsTab.analytics.alertTitle")}
+                    title={t("admin.settingsTab.analytics.alertTitle")}
                     description={t("admin.settingsTab.analytics.alertDesc")}
                 />
                 <Form

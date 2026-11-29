@@ -16,6 +16,7 @@ export default {
         details: "Details",
         addToAssets: "Save",
         addedToAssets: "Added to My Assets",
+        alreadyInAssets: "Already saved in My Assets",
         copyPrompt: "Copy prompt",
         promptCopied: "Prompt copied",
         created: "Created: {{date}}",

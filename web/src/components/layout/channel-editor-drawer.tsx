@@ -75,7 +75,7 @@ export function ChannelEditorDrawer({
     return (
         <Drawer
             open={open}
-            width={640}
+            size={640}
             title={t(isNew ? "config.channelEditor.createTitle" : "config.channelEditor.title")}
             onClose={onClose}
             styles={{ body: { paddingTop: 16 } }}

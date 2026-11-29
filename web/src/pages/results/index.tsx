@@ -30,7 +30,6 @@ export default function ResultsPage() {
     const accessToken = useUserStore((state) => state.accessToken);
     const refreshToken = useUserStore((state) => state.refreshToken);
     const userLoading = useUserStore((state) => state.userLoading);
-    const userLoaded = useUserStore((state) => state.userLoaded);
     const addAsset = useAssetStore((state) => state.addAsset);
 
     const [items, setItems] = useState<MediaItem[]>([]);
@@ -327,7 +326,7 @@ export default function ResultsPage() {
         );
     }
 
-    const quotaPending = (userLoading && !userLoaded) || typeof user.storageQuotaBytes !== "number";
+    const quotaPending = typeof user.storageQuotaBytes !== "number";
     const expired = !quotaPending && Boolean(user.storageQuotaExpiresAt && new Date(user.storageQuotaExpiresAt).getTime() <= Date.now());
     const exceeded = !quotaPending && (expired || (user.storageQuotaBytes ?? 0) <= 0 || (user.storageUsedBytes ?? 0) >= (user.storageQuotaBytes ?? 0));
 

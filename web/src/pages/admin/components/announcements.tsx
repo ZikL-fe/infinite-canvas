@@ -6,7 +6,7 @@ import { Plus, Save } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { ADMIN_TABLE_CLASS, ADMIN_TABLE_SCROLL, TableRowActions } from "@/pages/admin/components/table-row-actions";
-import { adminApi, type AnnouncementItem, type AnnouncementLevel } from "@/services/api/server";
+import { adminApi, runtimeApi, type AnnouncementItem, type AnnouncementLevel } from "@/services/api/server";
 import { useNotificationStore } from "@/stores/use-notification-store";
 
 type AnnouncementForm = {
@@ -82,8 +82,32 @@ export function AdminAnnouncementsPanel() {
         };
     });
 
-    const handleOpenCreate = () => {
-        setEditing(null);
+    const syncNotificationsSilently = useCallback(async () => {
+        try {
+            const res = await runtimeApi.getNotifications();
+            useNotificationStore.setState({
+                notice: res.notice,
+                timeline: res.timeline,
+                loaded: true,
+            });
+        } catch {
+            // ignore silent sync error
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!modalOpen) return;
+        if (editing) {
+            announcementForm.setFieldsValue({
+                title: editing.title,
+                content: editing.content,
+                level: editing.level in levelMeta ? editing.level : "default",
+                isPinned: editing.isPinned,
+                isPublished: editing.isPublished,
+                createdAt: editing.createdAt ? dayjs(editing.createdAt) : dayjs(),
+            });
+            return;
+        }
         announcementForm.setFieldsValue({
             title: "",
             content: "",
@@ -92,19 +116,15 @@ export function AdminAnnouncementsPanel() {
             isPublished: true,
             createdAt: dayjs(),
         });
+    }, [announcementForm, editing, modalOpen]);
+
+    const handleOpenCreate = () => {
+        setEditing(null);
         setModalOpen(true);
     };
 
     const handleOpenEdit = (record: AnnouncementItem) => {
         setEditing(record);
-        announcementForm.setFieldsValue({
-            title: record.title,
-            content: record.content,
-            level: record.level in levelMeta ? record.level : "default",
-            isPinned: record.isPinned,
-            isPublished: record.isPublished,
-            createdAt: record.createdAt ? dayjs(record.createdAt) : dayjs(),
-        });
         setModalOpen(true);
     };
 
@@ -119,7 +139,7 @@ export function AdminAnnouncementsPanel() {
             setNoticeUpdatedAt(res.notice.updatedAt);
             noticeForm.setFieldsValue(res.notice);
             message.success(t("admin.messages.noticeSaved"));
-            void useNotificationStore.getState().fetchNotifications(true);
+            void syncNotificationsSilently();
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("admin.messages.noticeSaveFailed"));
         } finally {
@@ -148,7 +168,7 @@ export function AdminAnnouncementsPanel() {
             setModalOpen(false);
             setEditing(null);
             void loadAnnouncements();
-            void useNotificationStore.getState().fetchNotifications(true);
+            void syncNotificationsSilently();
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("admin.messages.announcementSaveFailed"));
         } finally {
@@ -161,7 +181,7 @@ export function AdminAnnouncementsPanel() {
             await adminApi.updateAnnouncement(record.id, patch);
             message.success(t("admin.messages.announcementStatusUpdated"));
             void loadAnnouncements();
-            void useNotificationStore.getState().fetchNotifications(true);
+            void syncNotificationsSilently();
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("admin.messages.announcementUpdateFailed"));
         }
@@ -172,7 +192,7 @@ export function AdminAnnouncementsPanel() {
             await adminApi.deleteAnnouncement(id);
             message.success(t("admin.messages.announcementDeleted"));
             void loadAnnouncements();
-            void useNotificationStore.getState().fetchNotifications(true);
+            void syncNotificationsSilently();
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("admin.messages.announcementDeleteFailed"));
         }
@@ -195,10 +215,11 @@ export function AdminAnnouncementsPanel() {
                         type="info"
                         showIcon
                         className="mb-4"
-                        message={t("admin.settingsTab.announcements.globalAlertTitle")}
+                        title={t("admin.settingsTab.announcements.globalAlertTitle")}
                         description={t("admin.settingsTab.announcements.globalAlertDesc")}
                     />
                     <Form
+                        name="global-notice"
                         form={noticeForm}
                         layout="vertical"
                         initialValues={{ enabled: false, title: "", content: "" }}
@@ -328,6 +349,7 @@ export function AdminAnnouncementsPanel() {
 
             <Modal
                 open={modalOpen}
+                destroyOnHidden
                 title={editing ? t("admin.settingsTab.announcements.modalEditTitle") : t("admin.settingsTab.announcements.modalCreateTitle")}
                 onCancel={() => {
                     setModalOpen(false);
@@ -336,7 +358,7 @@ export function AdminAnnouncementsPanel() {
                 onOk={() => announcementForm.submit()}
                 confirmLoading={announcementSaving}
             >
-                <Form form={announcementForm} layout="vertical" onFinish={handleSaveAnnouncement}>
+                <Form name="announcement-item" form={announcementForm} layout="vertical" onFinish={handleSaveAnnouncement}>
                     <Form.Item name="title" label={t("admin.settingsTab.announcements.titleLabel")} rules={[{ required: true, message: t("admin.settingsTab.announcements.titleReq") }]}>
                         <Input placeholder={t("admin.settingsTab.announcements.titlePlaceholder")} maxLength={120} />
                     </Form.Item>

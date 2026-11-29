@@ -13,7 +13,7 @@ import { PromptSelectDialog } from "@/components/prompts/prompt-select-dialog";
 import { VideoSettingsPanel, normalizeVideoResolutionValue, normalizeVideoSizeValue, videoModeLabel, videoSizeLabel } from "@/components/video-settings-panel";
 import { isPageUnloading } from "@/lib/canvas/canvas-generation-runtime";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { clampVideoSeconds } from "@/lib/media-size";
+import { clampVideoSeconds, computeVideoSize, inferVideoRatio, parseVideoResolution } from "@/lib/media-size";
 import { formatBytes, formatDuration } from "@/lib/image-utils";
 import { storageApi } from "@/services/api/server";
 import { prefetchUncachedMediaUrls, resolveMediaUrl } from "@/services/file-storage";
@@ -117,7 +117,22 @@ export default function VideoPage() {
     const agentTaskIdRef = useRef<string | undefined>(undefined);
 
     const model = effectiveConfig.videoModel;
-    const canGenerate = Boolean(prompt.trim());
+    const canGenerate = Boolean(prompt.trim() && model);
+
+    // 进入视频工作台时，若共享的 size 仍残留生图页的像素尺寸（如 2048x1152），同步为当前清晰度与比例对应的视频尺寸
+    useEffect(() => {
+        const currentSize = effectiveConfig.size;
+        if (!currentSize || currentSize === "auto") return;
+        const resolution = parseVideoResolution(effectiveConfig.vquality);
+        const ratio = inferVideoRatio(currentSize);
+        if (ratio === "auto") return;
+        const expected = computeVideoSize(resolution, ratio);
+        if (currentSize !== expected) {
+            updateConfig("size", expected);
+        }
+        // 仅在进入页面初始化时同步一次，避免覆盖用户在当前会话中手动调整的宽高
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     useEffect(() => {
         if (!running || !startedAt) return;
@@ -726,7 +741,7 @@ export default function VideoPage() {
             <Drawer title={t("workbench.logs")} placement="bottom" size="large" open={logsOpen} onClose={() => setLogsOpen(false)}>
                 <LogPanel logs={logs} loading={logsLoading} selectedLogIds={selectedLogIds} activeLogId={previewLog?.id} onSelectedLogIdsChange={setSelectedLogIds} onCreateSession={createSession} onDeleteSelected={() => setDeleteConfirmOpen(true)} onPreviewLog={previewGenerationLog} />
             </Drawer>
-            <Drawer title={t("workbench.settings")} placement="bottom" height="82vh" open={settingsOpen} onClose={() => setSettingsOpen(false)}>
+            <Drawer title={t("workbench.settings")} placement="bottom" size="82vh" open={settingsOpen} onClose={() => setSettingsOpen(false)}>
                 <div className="grid grid-cols-2 gap-3 pb-4">
                     <GenerationSettings config={effectiveConfig} model={model} updateConfig={updateConfig} openConfigDialog={openConfigDialog} />
                 </div>
@@ -737,7 +752,7 @@ export default function VideoPage() {
                 title={t("workbench.deleteLogs")}
                 open={deleteConfirmOpen}
                 closable={!deletingLogs}
-                maskClosable={!deletingLogs}
+                mask={{ closable: !deletingLogs }}
                 confirmLoading={deletingLogs}
                 onCancel={() => !deletingLogs && setDeleteConfirmOpen(false)}
                 onOk={() => void deleteSelectedLogs()}
@@ -763,7 +778,7 @@ function GenerationSettings({ config, model, updateConfig, openConfigDialog }: {
                 <ModelPicker config={config} value={model} onChange={(value) => updateConfig("videoModel", value)} capability="video" fullWidth onMissingConfig={() => openConfigDialog(false)} />
             </label>
             <div className="col-span-2">
-                <VideoSettingsPanel config={config} onConfigChange={(key, value) => updateConfig(key, value)} theme={theme} showTitle={false} className="space-y-4" />
+                <VideoSettingsPanel config={config} onConfigChange={(key, value) => updateConfig(key, value)} theme={theme} showTitle={false} className="video-workbench-settings space-y-4" />
             </div>
         </>
     );

@@ -34,7 +34,7 @@ export function CanvasDeleteProjectsDialog() {
             open={ids.length > 0}
             centered
             closable={!deleting}
-            maskClosable={!deleting}
+            mask={{ closable: !deleting }}
             onCancel={() => !deleting && setDeleteIds([])}
             footer={
                 <>

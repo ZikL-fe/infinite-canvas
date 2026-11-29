@@ -1,11 +1,12 @@
 import type { CSSProperties } from "react";
 import { Suspense, lazy, useEffect, useRef } from "react";
-import { Badge, Button, Empty, Modal, Spin, Tag, Timeline, Typography, theme as antdTheme } from "antd";
+import { App, Badge, Button, Empty, Modal, Spin, Tag, Timeline, Typography, theme as antdTheme } from "antd";
 import { Bell, Megaphone } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 const Streamdown = lazy(() => import("@/components/markdown-streamdown"));
 
+import { CLOUD_STORAGE_WARNING_EVENT } from "@/services/cloud-media";
 import {
     getNotificationUnreadCounts,
     timelineNotificationKey,
@@ -28,6 +29,7 @@ type NotificationBellModalProps = {
 
 export function NotificationBellModal({ className, style }: NotificationBellModalProps) {
     const { i18n, t } = useTranslation();
+    const { message } = App.useApp();
     const { token } = antdTheme.useToken();
     const notice = useNotificationStore((state) => state.notice);
     const timeline = useNotificationStore((state) => state.timeline);
@@ -48,6 +50,15 @@ export function NotificationBellModal({ className, style }: NotificationBellModa
     useEffect(() => {
         void fetchNotifications();
     }, [fetchNotifications]);
+
+    useEffect(() => {
+        const onStorageWarning = (event: Event) => {
+            const text = (event as CustomEvent<string>).detail;
+            if (text) message.warning(text);
+        };
+        window.addEventListener(CLOUD_STORAGE_WARNING_EVENT, onStorageWarning);
+        return () => window.removeEventListener(CLOUD_STORAGE_WARNING_EVENT, onStorageWarning);
+    }, [message]);
 
     useEffect(() => {
         if (!modalOpen) return;
@@ -255,7 +266,7 @@ export function NotificationBellModal({ className, style }: NotificationBellModa
                                     const isUnread = !readTimelineSet.has(timelineNotificationKey(item));
                                     return {
                                         color: lv.timelineColor,
-                                        children: (
+                                        content: (
                                             <div
                                                 className="rounded-xl border p-3.5"
                                                 style={{

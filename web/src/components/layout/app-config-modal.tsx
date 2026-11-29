@@ -118,7 +118,7 @@ export function AppConfigPanel({ showDoneButton = false, initialTab = "preferenc
                                         type="info"
                                         showIcon
                                         className="mb-4"
-                                        message={t("configPanel.loginRequiredTitle")}
+                                        title={t("configPanel.loginRequiredTitle")}
                                         description={t("configPanel.loginRequiredDescription")}
                                         action={
                                             <Button size="small" type="primary" icon={<LogIn className="size-3.5" />} onClick={() => goToPage("/auth")}>
@@ -131,7 +131,7 @@ export function AppConfigPanel({ showDoneButton = false, initialTab = "preferenc
                                         type="warning"
                                         showIcon
                                         className="mb-4"
-                                        message={t("configPanel.noChannelsTitle")}
+                                        title={t("configPanel.noChannelsTitle")}
                                         description={t("configPanel.noChannelsDescription")}
                                         action={
                                             <div className="flex items-center gap-2">

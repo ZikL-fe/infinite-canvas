@@ -593,13 +593,20 @@
 .dark .ant-picker-dropdown .ant-picker-cell-in-view.ant-picker-cell-selected:not(.ant-picker-cell-disabled) .ant-picker-cell-inner,
 .dark .ant-picker-dropdown .ant-picker-cell-in-view.ant-picker-cell-range-start:not(.ant-picker-cell-disabled) .ant-picker-cell-inner,
 .dark .ant-picker-dropdown .ant-picker-cell-in-view.ant-picker-cell-range-end:not(.ant-picker-cell-disabled) .ant-picker-cell-inner,
-.dark .ant-tag.ant-tag-checkable-checked,
-.dark .ant-switch.ant-switch-checked .ant-switch-inner .ant-switch-inner-checked {
+.dark .ant-tag.ant-tag-checkable-checked {
     color: #171717;
 }
 
-.dark .ant-switch.ant-switch-checked .ant-switch-handle::before {
-    background: #171717;
+.ant-switch.ant-switch-checked .ant-switch-handle {
+    inset-inline-start: calc(100% - var(--ant-switch-handle-size, 18px) - var(--ant-switch-track-padding, 2px));
+}
+
+.ant-switch.ant-switch-small.ant-switch-checked .ant-switch-handle {
+    inset-inline-start: calc(100% - var(--ant-switch-handle-size-sm, 12px) - var(--ant-switch-track-padding, 2px));
+}
+
+.video-workbench-settings label input[type="number"] {
+    padding-inline: 0.25rem;
 }
 
 .dark .ant-checkbox.ant-checkbox-checked:not(.ant-checkbox-disabled)::after {

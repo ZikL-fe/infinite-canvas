@@ -16,6 +16,7 @@ export default {
         details: "详情",
         addToAssets: "存资产",
         addedToAssets: "已加入我的资产",
+        alreadyInAssets: "该提示词已在我的资产中",
         copyPrompt: "复制提示词",
         promptCopied: "提示词已复制",
         created: "创建：{{date}}",

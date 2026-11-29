@@ -118,7 +118,7 @@ export function AdminChannelsPanel() {
                     type="info"
                     showIcon
                     className="mb-4"
-                    message={t("admin.channelsTab.alertTitle")}
+                    title={t("admin.channelsTab.alertTitle")}
                     description={t("admin.channelsTab.alertDesc")}
                 />
                 <Table<AdminChannelItem>

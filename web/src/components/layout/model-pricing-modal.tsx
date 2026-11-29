@@ -168,7 +168,7 @@ export function ModelPricingModal({
 
     return (
         <Modal open={open} title={t("pricing.modalTitle", { model: modelName })} onOk={handleOk} onCancel={onClose} okText={t("pricing.savePricing")} cancelText={t("common.cancel")} destroyOnHidden>
-            <Alert type="info" showIcon className="mb-4" message={t("pricing.freeHint")} />
+            <Alert type="info" showIcon className="mb-4" title={t("pricing.freeHint")} />
             <Form layout="vertical">
                 {capability === "text" ? (
                     <>
