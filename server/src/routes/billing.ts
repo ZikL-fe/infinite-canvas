@@ -47,7 +47,7 @@ billingRoutes.get("/ledger", async (c) => {
   });
 });
 
-billingRoutes.post("/redeem", rateLimitRedeem, zValidator("json", redeemSchema), async (c) => {
+billingRoutes.post("/redeem", rateLimitRedeem(), zValidator("json", redeemSchema), async (c) => {
   const user = c.get("user");
   const code = c.req.valid("json").code;
 

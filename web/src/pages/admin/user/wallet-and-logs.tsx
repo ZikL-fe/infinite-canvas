@@ -304,8 +304,8 @@ export function MyWalletPanel({ compact = false, onOpenLogs }: { compact?: boole
                                             title: t("userPanels.wallet.colType"),
                                             dataIndex: "reason",
                                             width: 110,
-                                            render: (reason: string) => {
-                                                const info = getLedgerReasonMeta(reason, t);
+                                            render: (reason: string, record: CreditLedgerItem) => {
+                                                const info = getLedgerReasonMeta(reason, t, record.meta);
                                                 return <Tag color={info?.color}>{info?.label || reason}</Tag>;
                                             },
                                         },
@@ -411,6 +411,14 @@ export function MyWalletPanel({ compact = false, onOpenLogs }: { compact?: boole
                                                             title={t("userPanels.wallet.netRebateCredits")}
                                                             value={formatCompactCredits(inviteData?.netRebateCredits ?? 0)}
                                                         />
+                                                        {(inviteData?.reclaimedRebateCredits ?? 0) > 0 ? (
+                                                            <Typography.Text type="warning" className="mt-1 block text-xs tabular-nums">
+                                                                {t("userPanels.wallet.rebateBreakdownTip", {
+                                                                    gross: formatCompactCredits(inviteData?.grossRebateCredits ?? 0),
+                                                                    reclaimed: formatCompactCredits(inviteData?.reclaimedRebateCredits ?? 0),
+                                                                })}
+                                                            </Typography.Text>
+                                                        ) : null}
                                                     </div>
                                                 </Tooltip>
                                             </Col>
@@ -529,7 +537,7 @@ export function MyWalletPanel({ compact = false, onOpenLogs }: { compact?: boole
                                             {
                                                 title: t("userPanels.wallet.colContributedRebate"),
                                                 dataIndex: "netRebateCredits",
-                                                width: 130,
+                                                width: 120,
                                                 render: (v: number, row) => (
                                                     <Tooltip
                                                         title={t("userPanels.wallet.rebateBreakdownTip", {
@@ -542,6 +550,28 @@ export function MyWalletPanel({ compact = false, onOpenLogs }: { compact?: boole
                                                         </Tag>
                                                     </Tooltip>
                                                 ),
+                                            },
+                                            {
+                                                title: t("userPanels.wallet.colReclaimedRebate"),
+                                                dataIndex: "reclaimedCredits",
+                                                width: 115,
+                                                render: (v: number, row) =>
+                                                    v > 0 ? (
+                                                        <Tooltip
+                                                            title={t("userPanels.wallet.reclaimedRebateTip", {
+                                                                gross: formatExactCredits(row.rebateCredits),
+                                                                reclaimed: formatExactCredits(v),
+                                                            })}
+                                                        >
+                                                            <Tag color="orange" style={{ marginInlineEnd: 0 }}>
+                                                                -{formatCompactCredits(v)}
+                                                            </Tag>
+                                                        </Tooltip>
+                                                    ) : (
+                                                        <Typography.Text type="secondary" className="text-xs tabular-nums">
+                                                            —
+                                                        </Typography.Text>
+                                                    ),
                                             },
                                             {
                                                 title: t("userPanels.wallet.colRegisteredAt"),
@@ -946,8 +976,8 @@ export function UsageLogsPanel({ defaultScope }: { defaultScope?: "all" | "self"
                             title: t("userPanels.wallet.colType"),
                             dataIndex: "reason",
                             width: 100,
-                            render: (reason: string) => {
-                                const info = getLedgerReasonMeta(reason, t);
+                            render: (reason: string, record: CreditLedgerItem) => {
+                                const info = getLedgerReasonMeta(reason, t, record.meta);
                                 return <Tag color={info?.color}>{info?.label || reason}</Tag>;
                             },
                         },

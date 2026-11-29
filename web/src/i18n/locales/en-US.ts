@@ -1523,6 +1523,8 @@ export default {
             colInviteeStatus: "Status",
             colTriggeredRecharge: "Qualifying Recharge",
             colContributedRebate: "Net Rebate",
+            colReclaimedRebate: "Clawed Back",
+            reclaimedRebateTip: "Clawed back {{reclaimed}} rebate credits due to invitee credit deduction/clear (gross +{{gross}})",
             colRegisteredAt: "Joined At",
         },
         usageLogs: {

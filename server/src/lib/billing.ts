@@ -147,7 +147,7 @@ export async function lockWalletBalance(tx: DbTransaction, userId: string) {
   return roundCredits(Number((rows[0] as { balance?: number } | undefined)?.balance ?? 0));
 }
 
-async function getReservedCredits(tx: DbTransaction, userId: string, excludeLedgerId?: string) {
+export async function getReservedCredits(tx: DbTransaction, userId: string, excludeLedgerId?: string) {
   const excludeLedger = excludeLedgerId ? sql`AND id <> ${excludeLedgerId}` : sql``;
   const [row] = await tx.execute(sql`
     SELECT COALESCE(SUM(reserved_credits), 0) AS reserved

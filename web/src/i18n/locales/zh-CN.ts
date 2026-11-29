@@ -1523,6 +1523,8 @@ export default {
             colInviteeStatus: "状态",
             colTriggeredRecharge: "计入充值积分",
             colContributedRebate: "贡献净返利",
+            colReclaimedRebate: "回退返利",
+            reclaimedRebateTip: "因该用户积分被扣减/清零，已扣回 {{reclaimed}} 积分返利（原累计返利 +{{gross}}）",
             colRegisteredAt: "注册时间",
         },
         usageLogs: {

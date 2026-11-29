@@ -4,7 +4,7 @@ import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 
 import { creditLedger, creditWallets, db, inviteRebateRecords, users } from "../db/index.ts";
-import { adjustWalletCreditsInTx, lockWalletBalance, roundCredits, type DbTransaction } from "./billing.ts";
+import { adjustWalletCreditsInTx, getReservedCredits, lockWalletBalance, roundCredits, type DbTransaction } from "./billing.ts";
 import { getPlatformInvitePolicy } from "./settings.ts";
 
 const INVITE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -125,7 +125,50 @@ export async function applyInviteRebateInTx(
   };
 }
 
-/** 管理员扣减或清零被邀请人积分时，按历史批次锁定的比例 LIFO 反向扣回邀请人已到账返利（余额最低扣至 0）。 */
+export type PlannedClawbackLot = {
+  recordId: string;
+  inviterUserId: string;
+  sourceAmount: number;
+  rebatePercent: number;
+  plannedCredits: number;
+  prevReclaimedSource: number;
+  prevReclaimedCredits: number;
+};
+
+/** 按可用余额上限（已扣除预占积分）将邀请人的计划扣回金额按 LIFO 分摊到各返利批次，确保台账与钱包实际扣减一致。 */
+export function capClawbackToAvailable(lots: PlannedClawbackLot[], availableBalance: number) {
+  const plannedClawback = roundCredits(lots.reduce((sum, lot) => sum + lot.plannedCredits, 0));
+  const safeAvailable = Math.max(0, roundCredits(availableBalance));
+  const actualDeduct = Math.min(safeAvailable, plannedClawback);
+  let remainingActual = actualDeduct;
+
+  const adjusted = lots.map((lot) => {
+    const actualCredits = Math.min(remainingActual, lot.plannedCredits);
+    remainingActual = roundCredits(Math.max(0, remainingActual - actualCredits));
+    const actualSource =
+      lot.plannedCredits <= 0
+        ? 0
+        : actualCredits >= lot.plannedCredits - 1e-9
+          ? lot.sourceAmount
+          : roundCredits((lot.sourceAmount * actualCredits) / lot.plannedCredits);
+    return {
+      ...lot,
+      actualCredits,
+      actualSource,
+    };
+  });
+
+  const actualSourceTotal = roundCredits(adjusted.reduce((sum, lot) => sum + lot.actualSource, 0));
+  return {
+    plannedClawback,
+    actualDeduct,
+    actualSourceTotal,
+    cappedAtZero: actualDeduct < plannedClawback,
+    lots: adjusted,
+  };
+}
+
+/** 管理员扣减或清零被邀请人积分时，按历史批次锁定的比例 LIFO 反向扣回邀请人已到账返利（保留进行中任务的预占积分，最低扣至可用余额 0）。 */
 export async function reclaimInviteRebateInTx(
   tx: DbTransaction,
   params: {
@@ -155,14 +198,7 @@ export async function reclaimInviteRebateInTx(
     columns: { id: true, username: true, displayName: true },
   });
 
-  const perInviter = new Map<
-    string,
-    {
-      plannedClawback: number;
-      consumedSource: number;
-      breakdown: Array<{ recordId: string; sourceAmount: number; rebatePercent: number; clawbackCredits: number }>;
-    }
-  >();
+  const perInviter = new Map<string, PlannedClawbackLot[]>();
 
   const now = new Date();
   for (const raw of lotRows as Array<Record<string, unknown>>) {
@@ -185,31 +221,44 @@ export async function reclaimInviteRebateInTx(
         ? remRebate
         : Math.min(remRebate, roundCredits((takeSource * rebatePercent) / 100));
 
-    await tx
-      .update(inviteRebateRecords)
-      .set({
-        reclaimedSourceAmount: roundCredits(prevReclaimedSource + takeSource),
-        reclaimedCredits: roundCredits(prevReclaimedCredits + lotClawback),
-        updatedAt: now,
-      })
-      .where(eq(inviteRebateRecords.id, id));
-
     remainingDeduct = roundCredits(Math.max(0, remainingDeduct - takeSource));
     if (lotClawback > 0) {
-      const group = perInviter.get(inviterUserId) ?? { plannedClawback: 0, consumedSource: 0, breakdown: [] };
-      group.plannedClawback = roundCredits(group.plannedClawback + lotClawback);
-      group.consumedSource = roundCredits(group.consumedSource + takeSource);
-      group.breakdown.push({ recordId: id, sourceAmount: takeSource, rebatePercent, clawbackCredits: lotClawback });
-      perInviter.set(inviterUserId, group);
+      const lots = perInviter.get(inviterUserId) ?? [];
+      lots.push({
+        recordId: id,
+        inviterUserId,
+        sourceAmount: takeSource,
+        rebatePercent,
+        plannedCredits: lotClawback,
+        prevReclaimedSource,
+        prevReclaimedCredits,
+      });
+      perInviter.set(inviterUserId, lots);
     }
   }
 
   const updates: Array<{ userId: string; delta: number; balance: number }> = [];
-  for (const [inviterId, entry] of perInviter) {
-    if (entry.plannedClawback <= 0) continue;
+  for (const [inviterId, plannedLots] of perInviter) {
     const current = await lockWalletBalance(tx, inviterId);
-    const actualDeduct = Math.min(Math.max(0, current), roundCredits(entry.plannedClawback));
+    const reserved = await getReservedCredits(tx, inviterId);
+    const available = Math.max(0, roundCredits(current - reserved));
+    const capped = capClawbackToAvailable(plannedLots, available);
+    if (capped.plannedClawback <= 0) continue;
+
+    const actualDeduct = capped.actualDeduct;
     const nextBalance = roundCredits(Math.max(0, current - actualDeduct));
+
+    for (const lot of capped.lots) {
+      if (lot.actualCredits <= 0 && lot.actualSource <= 0) continue;
+      await tx
+        .update(inviteRebateRecords)
+        .set({
+          reclaimedSourceAmount: roundCredits(lot.prevReclaimedSource + lot.actualSource),
+          reclaimedCredits: roundCredits(lot.prevReclaimedCredits + lot.actualCredits),
+          updatedAt: now,
+        })
+        .where(eq(inviteRebateRecords.id, lot.recordId));
+    }
 
     if (actualDeduct > 0) {
       await tx
@@ -231,13 +280,20 @@ export async function reclaimInviteRebateInTx(
         inviteeUserId: params.inviteeUserId,
         inviteeUsername: invitee?.username || "",
         inviteeDisplayName: invitee?.displayName || "",
-        deductedSourceCredits: entry.consumedSource,
-        plannedClawbackCredits: entry.plannedClawback,
+        deductedSourceCredits: capped.actualSourceTotal,
+        plannedClawbackCredits: capped.plannedClawback,
         actualClawbackCredits: actualDeduct,
-        cappedAtZero: actualDeduct < entry.plannedClawback,
+        reservedCredits: reserved,
+        cappedAtZero: capped.cappedAtZero,
         adminId: params.adminId,
         ...(params.note ? { note: params.note } : {}),
-        breakdown: entry.breakdown,
+        breakdown: capped.lots.map((lot) => ({
+          recordId: lot.recordId,
+          sourceAmount: lot.actualSource,
+          rebatePercent: lot.rebatePercent,
+          clawbackCredits: lot.actualCredits,
+          plannedClawbackCredits: lot.plannedCredits,
+        })),
       },
     });
 

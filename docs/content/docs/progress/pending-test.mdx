@@ -7,6 +7,11 @@ description: Implemented changes that still need manual verification
 
 The current release needs manual verification in these areas:
 
+- 邀请返利、兑换码充值与返利扣回账务及展示修复：
+  - **积分兑换码充值与返利**：使用积分兑换码请求 `POST /api/billing/redeem`，确认正常返回 `200` JSON、被邀请人到账且邀请人按当前返利比例收到返利；
+  - **返利扣回预占保护与封底记账**：管理员扣减被邀请人积分触发返利扣回时，确认不会把邀请人余额扣到进行中 AI 预占额度以下；当邀请人可用余额小于计划扣回金额时，`GET /api/account/invites` 的已扣回与净返利统计与实际钱包扣款完全一致；
+  - **用户钱包流水标签与已邀请列表回退返利**：在 `/console/wallet` 充值/流水记录及详情弹窗中，确认返利扣回条目展示橙色「返利扣回」标签（正向返利仍为品红色「邀请返利」）；在「邀请返利」标签页的顶部概览与「已邀请用户列表」中确认直接展示回退返利金额（如 `-10` 橙色标签及累计/扣回明细）。
+
 - 全站深色开关样式、工作台交互缺陷与 Ant Design v6 控制台警告清理：
   - **深色模式 `<Switch>` 开关**：在深色主题下查看 `/admin/storage`、`/admin/settings-storage-expiry`、`/admin/settings-announcements` 与 `/image`（透明背景），确认开启态圆点明确位于右侧且轨道高亮可区分；
   - **视频/生图/提示词/成果工作台**：在 `/video` 确认未选模型时「开始生成」禁用、首次进入宽高与 `720p` 对齐（不再残留 `2048×1152`）且无多余 `p` 后缀；在 `/image` 删除当前展示记录后右侧「生成结果」同步清空；在 `/prompts` 重复点击「存资产」提示已存在而不创建重复资产；在 `/results` 刷新时顶部配额优先显示本地缓存；

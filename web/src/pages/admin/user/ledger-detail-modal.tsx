@@ -131,7 +131,7 @@ export function LedgerDetailModal({
             setDownloadingId(null);
         }
     };
-    const reasonInfo = item ? getLedgerReasonMeta(item.reason, t) : undefined;
+    const reasonInfo = item ? getLedgerReasonMeta(item.reason, t, item.meta) : undefined;
     const modelName = typeof item?.meta?.model === "string" && item.meta.model ? item.meta.model : "";
     const channelGroup = typeof item?.meta?.channelGroup === "string" ? item.meta.channelGroup : "";
     const channelAlias = showUser && typeof item?.meta?.channelAlias === "string" ? item.meta.channelAlias.trim() : "";

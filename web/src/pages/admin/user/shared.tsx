@@ -104,7 +104,14 @@ const ledgerReasonColors: Record<string, string> = {
     invite_rebate: "magenta",
 };
 
-export function getLedgerReasonMeta(reason: string, t: TFunction): { label: string; color: string } | undefined {
+export function getLedgerReasonMeta(
+    reason: string,
+    t: TFunction,
+    meta?: Record<string, unknown> | null,
+): { label: string; color: string } | undefined {
+    if (reason === "invite_rebate" && meta?.direction === "clawback") {
+        return { label: t("userDetail.rechargeTypes.inviteClawback"), color: "orange" };
+    }
     if (!(reason in ledgerReasonColors)) return undefined;
     return { label: t(`userPanels.ledgerReasons.${reason}`), color: ledgerReasonColors[reason] };
 }
