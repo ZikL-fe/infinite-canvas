@@ -1,0 +1,46 @@
+:root {
+  --vp-c-brand-1: #2563eb;
+  --vp-c-brand-2: #1d4ed8;
+  --vp-c-brand-3: #3b82f6;
+  --vp-c-brand-soft: rgba(37, 99, 235, 0.12);
+}
+
+.dark {
+  --vp-c-brand-1: #60a5fa;
+  --vp-c-brand-2: #3b82f6;
+  --vp-c-brand-3: #93c5fd;
+  --vp-c-brand-soft: rgba(96, 165, 250, 0.16);
+}
+
+/* Dark mode SVG logo contrast */
+.dark .VPNavBarTitle .logo,
+.dark .VPHero .image-src {
+  filter: invert(1);
+}
+
+/* Clean rounded borders and subtle elevation for doc screenshots */
+.vp-doc img {
+  display: block;
+  margin: 18px auto;
+  border-radius: 12px;
+  border: 1px solid var(--vp-c-divider);
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08);
+  max-width: 100%;
+  height: auto;
+}
+
+.dark .vp-doc img {
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+
+/* Subtle kbd styling for keyboard shortcuts */
+.vp-doc kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  font-size: 0.85em;
+  line-height: 1.4;
+  border-radius: 6px;
+  border: 1px solid var(--vp-c-divider);
+  background-color: var(--vp-c-bg-soft);
+  box-shadow: 0 1px 0 var(--vp-c-divider);
+}

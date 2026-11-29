@@ -7,6 +7,10 @@ description: Implemented changes that still need manual verification
 
 The current release needs manual verification in these areas:
 
+- 普通用户零基础图文操作手册（`usedoc/`，VitePress）：
+  - 在 `usedoc/` 目录运行 `bun run dev` 并访问 `http://localhost:5173/`，确认首页 Hero、本地中文搜索、深浅色切换及 6 篇普通用户教程页面正常渲染且不含管理员/后端部署内容；
+  - 检查全部 13 张嵌入截图（`usedoc/public/images/01-auth.png` 至 `13-console-media.png`）清晰加载无破损。
+
 - 邀请返利、兑换码充值与返利扣回账务及展示修复：
   - **积分兑换码充值与返利**：使用积分兑换码请求 `POST /api/billing/redeem`，确认正常返回 `200` JSON、被邀请人到账且邀请人按当前返利比例收到返利；
   - **返利扣回预占保护与封底记账**：管理员扣减被邀请人积分触发返利扣回时，确认不会把邀请人余额扣到进行中 AI 预占额度以下；当邀请人可用余额小于计划扣回金额时，`GET /api/account/invites` 的已扣回与净返利统计与实际钱包扣款完全一致；
