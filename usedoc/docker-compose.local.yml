@@ -1,0 +1,9 @@
+services:
+  usedoc:
+    image: infinite-canvas-usedoc:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3002:80"
+    restart: unless-stopped

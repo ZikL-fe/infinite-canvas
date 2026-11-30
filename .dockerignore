@@ -2,6 +2,7 @@
 .idea
 docs2
 data
+usedoc
 docs/.next
 docs/.source
 docs/node_modules

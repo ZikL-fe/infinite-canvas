@@ -2,6 +2,8 @@
 
 ## Unreleased
 
++ [新增] 为普通用户手册 `usedoc/` 补充独立 Docker 构建与本地 Compose 部署配置（`usedoc/Dockerfile`、`usedoc/nginx.conf`、`usedoc/.dockerignore`、`usedoc/docker-compose.local.yml`），并在根目录 `.dockerignore` 中排除 `usedoc` 构建上下文。
+
 + [新增] 在管理后台新增「异地备份（`/admin/backup`）」功能模块，支持独立配置异地 S3 兼容备份存储与可选口令加密、开启定时自动备份与定时备份保留策略、一键手动备份与下载/删除历史快照，以及从异地 S3 或本地上传 `.json.gz` 备份包执行全量事务灾备恢复（含恢复前安全快照、跨节点密钥自动重加密、`RESTORE` 二次确认与存储桶一致性提示）。
 
 + [新增] 在项目根目录新增面向普通用户的零基础图文操作手册站点 `usedoc/`（基于 VitePress），包含快速开始、无限画布、AI 生图与视频创作、提示词/资产/成果、个人中心（积分钱包、邀请返利与回退明细、云端媒体与宽限期）及常见问题 FAQ，并配套 13 张真实页面截图。
