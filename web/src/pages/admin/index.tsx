@@ -2,7 +2,7 @@
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Button, Drawer, Menu, Result, Spin, Typography, theme as antdTheme } from "antd";
 import type { MenuProps } from "antd";
-import { BarChart3, Coins, Cpu, Database, FolderKanban, Gift, HardDrive, LayoutDashboard, Mail, Megaphone, Menu as MenuIcon, ScrollText, Settings2, Shield, Sliders, UserCheck, Users, Wifi } from "lucide-react";
+import { ArchiveRestore, BarChart3, Coins, Cpu, Database, FolderKanban, Gift, HardDrive, LayoutDashboard, Mail, Megaphone, Menu as MenuIcon, ScrollText, Settings2, Shield, Sliders, UserCheck, Users, Wifi } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -25,6 +25,7 @@ const ADMIN_ONLY_TAB_KEYS = new Set([
     "redeem-codes",
     "media",
     "storage",
+    "backup",
     "settings-auth",
     "settings-invite",
     "settings-mail",
@@ -289,6 +290,15 @@ export default function AdminPage() {
                 <span className="inline-flex items-center gap-1.5">
                     <HardDrive className="size-4" />
                     {t("admin.storageTab.tabLabel")}
+                </span>
+            ),
+        },
+        {
+            key: "backup",
+            label: (
+                <span className="inline-flex items-center gap-1.5">
+                    <ArchiveRestore className="size-4" />
+                    {t("admin.backupTab.tabLabel")}
                 </span>
             ),
         },

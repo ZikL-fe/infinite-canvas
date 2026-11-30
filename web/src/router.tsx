@@ -17,6 +17,7 @@ const AdminUsersPanel = lazy(() => import("@/pages/admin/components/users").then
 const AdminRedeemCodesPanel = lazy(() => import("@/pages/admin/components/redeem-codes").then((m) => ({ default: m.AdminRedeemCodesPanel })));
 const AdminMediaMonitorPanel = lazy(() => import("@/pages/admin/components/media").then((m) => ({ default: m.AdminMediaMonitorPanel })));
 const AdminStorageSettingsPanel = lazy(() => import("@/pages/admin/components/storage").then((m) => ({ default: m.AdminStorageSettingsPanel })));
+const AdminBackupPanel = lazy(() => import("@/pages/admin/components/backup").then((m) => ({ default: m.AdminBackupPanel })));
 const AdminSystemSettingsPanel = lazy(() =>
     import("@/pages/admin/components/system-settings").then((m) => ({ default: m.AdminSystemSettingsPanel })),
 );
@@ -48,6 +49,7 @@ const adminChildRoutes: RouteObject[] = [
     { path: "redeem-codes", element: <AdminRedeemCodesPanel /> },
     { path: "media", element: <AdminMediaMonitorPanel /> },
     { path: "storage", element: <AdminStorageSettingsPanel /> },
+    { path: "backup", element: <AdminBackupPanel /> },
     { path: "settings-auth", element: <AdminSystemSettingsPanel section="auth" /> },
     { path: "settings-invite", element: <AdminSystemSettingsPanel section="invite" /> },
     { path: "settings-mail", element: <AdminSystemSettingsPanel section="mail" /> },

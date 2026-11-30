@@ -2,6 +2,7 @@
 import { Hono } from "hono";
 
 import { requireAdmin, requireAuth, type AppEnv } from "../middleware/auth.ts";
+import { adminBackupRoutes } from "./admin/backup.ts";
 import { adminChannelsRoutes } from "./admin/channels.ts";
 import { adminMediaLogsRoutes } from "./admin/media-logs.ts";
 import { adminOverviewRoutes } from "./admin/overview-announcements.ts";
@@ -19,3 +20,4 @@ adminRoutes.route("/", adminRedeemRoutes);
 adminRoutes.route("/", adminChannelsRoutes);
 adminRoutes.route("/", adminSettingsRoutes);
 adminRoutes.route("/", adminMediaLogsRoutes);
+adminRoutes.route("/", adminBackupRoutes);

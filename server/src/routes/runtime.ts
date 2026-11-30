@@ -4,6 +4,7 @@ import { Hono } from "hono";
 
 import { announcements, db, users } from "../db/index.ts";
 import {
+  getPlatformBackupState,
   getPlatformChannels,
   getPlatformGlobalNotice,
   getPlatformWebdavConfig,
@@ -32,13 +33,14 @@ runtimeRoutes.use("*", requireAuth);
 
 runtimeRoutes.get("/config", async (c) => {
   const authUser = c.get("user");
-  const [channels, platformWebdav, userRow] = await Promise.all([
+  const [channels, platformWebdav, userRow, backupState] = await Promise.all([
     getPlatformChannels(),
     getPlatformWebdavConfig(),
     db.query.users.findFirst({
       where: eq(users.id, authUser.id),
       columns: { webdavConfig: true },
     }),
+    getPlatformBackupState(),
   ]);
 
   // 普通用户仅接收脱敏后的渠道列表与代理路径，真实 baseUrl 与 apiKey 留在服务端
@@ -64,5 +66,6 @@ runtimeRoutes.get("/config", async (c) => {
           isQuotaExceeded: assignedWebdav.isQuotaExceeded,
         }
       : null,
+    lastRestoreAt: backupState.lastRestoreAt,
   });
 });

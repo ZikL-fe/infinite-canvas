@@ -841,8 +841,29 @@ export async function queryCreditLedger(params: QueryCreditLedgerParams) {
   };
 }
 
-/** 单实例启动时清理上一进程遗留的未完成生成流水（保留已生成 taskId 的异步视频任务）。 */
-export async function cleanupOrphanedProcessingTasks() {
+/** 单实例启动或全库恢复后清理遗留的未完成生成流水（保留已生成 taskId 的异步视频任务）。 */
+export async function cleanupOrphanedProcessingTasks(options?: {
+  createdBefore?: Date;
+  onlyLedgerIds?: string[];
+}) {
+  if (options?.onlyLedgerIds !== undefined && options.onlyLedgerIds.length === 0) {
+    return 0;
+  }
+
+  const conditions: SQL[] = [
+    inArray(creditLedger.reason, [...USAGE_LOG_REASONS]),
+    or(
+      gt(creditLedger.reservedCredits, 0),
+      sql`COALESCE(${creditLedger.meta}->>'taskStatus', '') IN ('processing', 'not_started')`,
+    )!,
+  ];
+  if (options?.createdBefore) {
+    conditions.push(lte(creditLedger.createdAt, options.createdBefore));
+  }
+  if (options?.onlyLedgerIds !== undefined) {
+    conditions.push(inArray(creditLedger.id, options.onlyLedgerIds));
+  }
+
   const candidates = await db
     .select({
       id: creditLedger.id,
@@ -853,15 +874,7 @@ export async function cleanupOrphanedProcessingTasks() {
       meta: creditLedger.meta,
     })
     .from(creditLedger)
-    .where(
-      and(
-        inArray(creditLedger.reason, [...USAGE_LOG_REASONS]),
-        or(
-          gt(creditLedger.reservedCredits, 0),
-          sql`COALESCE(${creditLedger.meta}->>'taskStatus', '') IN ('processing', 'not_started')`,
-        ),
-      ),
-    );
+    .where(and(...conditions));
 
   let cleaned = 0;
   for (const row of candidates) {

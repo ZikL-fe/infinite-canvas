@@ -13,6 +13,12 @@ import type {
     AdminAuthPolicy,
     AdminAuthRateLimitPolicy,
     AdminAuthSettings,
+    AdminBackupConfigForm,
+    AdminBackupListResponse,
+    AdminBackupRestoreResponse,
+    AdminBackupRunResponse,
+    AdminBackupSettingsResponse,
+    AdminBackupTestForm,
     AdminChannelItem,
     AdminChannelModel,
     AdminMailSettings,
@@ -528,6 +534,33 @@ export const adminApi = {
         requestServer<{ ok: boolean; secretAccessKeyPreview: string }>("/admin/settings/storage", { method: "PUT", body: JSON.stringify(payload) }),
     testStorageSettings: (payload: S3StorageConfigForm) =>
         requestServer<{ ok: boolean; message: string }>("/admin/settings/storage/test", { method: "POST", body: JSON.stringify(payload) }),
+    getBackupSettings: () => requestServer<AdminBackupSettingsResponse>("/admin/backups/settings"),
+    saveBackupSettings: (payload: AdminBackupConfigForm) =>
+        requestServer<AdminBackupSettingsResponse>("/admin/backups/settings", { method: "PUT", body: JSON.stringify(payload) }),
+    testBackupSettings: (payload: AdminBackupTestForm) =>
+        requestServer<{ ok: boolean; message: string }>("/admin/backups/test", { method: "POST", body: JSON.stringify(payload) }),
+    listBackups: () => requestServer<AdminBackupListResponse>("/admin/backups"),
+    runBackupNow: (payload?: { note?: string }) =>
+        requestServer<AdminBackupRunResponse>("/admin/backups/run", { method: "POST", body: JSON.stringify(payload || {}) }),
+    downloadBackup: async (key: string, filename?: string) => {
+        const response = await fetchServer(`/admin/backups/download?key=${encodeURIComponent(key)}`);
+        const blob = await response.blob();
+        const fallbackName = key.split("/").pop() || "backup.json.gz";
+        saveAs(blob, filename || fallbackName);
+    },
+    deleteBackup: (key: string) => requestServer<{ ok: boolean }>(`/admin/backups?key=${encodeURIComponent(key)}`, { method: "DELETE" }),
+    restoreBackupFromS3: (payload: { key: string; decryptionPassphrase?: string; skipPreRestoreSnapshot?: boolean }) =>
+        requestServer<AdminBackupRestoreResponse>("/admin/backups/restore-s3", { method: "POST", body: JSON.stringify(payload) }),
+    restoreBackupFromUpload: (payload: { file: File; decryptionPassphrase?: string; skipPreRestoreSnapshot?: boolean }) => {
+        const form = new FormData();
+        form.append("file", payload.file, payload.file.name);
+        if (payload.decryptionPassphrase) form.append("decryptionPassphrase", payload.decryptionPassphrase);
+        if (payload.skipPreRestoreSnapshot) form.append("skipPreRestoreSnapshot", "true");
+        return requestServer<AdminBackupRestoreResponse>("/admin/backups/restore-upload", {
+            method: "POST",
+            body: form,
+        });
+    },
     getAuthSettings: () => requestServer<AdminAuthSettings>("/admin/settings/auth"),
     saveAuthSettings: (payload: { allowRegister: boolean; requireEmailOnRegister?: boolean; rateLimit?: AdminAuthRateLimitPolicy }) =>
         requestServer<AdminAuthPolicy>("/admin/settings/auth", { method: "PUT", body: JSON.stringify(payload) }),

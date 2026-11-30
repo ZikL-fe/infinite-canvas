@@ -37,12 +37,21 @@ import { resolveModelForCapability, useConfigStore, type AiConfig, type ModelCap
 import { useUserStore } from "@/stores/use-user-store";
 
 const LAST_SYNC_USER_KEY = "infinite-canvas:cloud_sync_uid";
+const LAST_SEEN_RESTORE_KEY = "infinite-canvas:last_seen_restore_at";
 const CANVAS_SYNC_CURSOR_KEY = "infinite-canvas:canvas_sync_cursor";
 const PROJECT_SYNC_DEBOUNCE_MS = 800;
 
 function clearAllSyncCursors() {
+    if (typeof localStorage === "undefined") return;
     localStorage.removeItem(CANVAS_SYNC_CURSOR_KEY);
     clearWorkbenchSyncCursors();
+}
+
+/** 强制重登前清理本地同步状态与增量游标，避免旧会话脏状态影响后续登录。 */
+export function resetLocalSyncStateOnRelogin() {
+    setCanvasCloudSynced(false);
+    resetCloudSyncSessionState();
+    clearAllSyncCursors();
 }
 
 let listenersInitialized = false;
@@ -370,6 +379,48 @@ function mergeAssets(
     return { merged, toPush };
 }
 
+/** 若服务端刚执行过全库恢复（lastRestoreAt 变更），清空本地增量游标、持久墓碑与缓存，防止旧游标跳过恢复数据或本地脏/墓碑反推覆盖。 */
+async function handleServerRestoreIfNeeded(lastRestoreAt?: string | null): Promise<void> {
+    if (!lastRestoreAt || typeof localStorage === "undefined") return;
+    const seenRestoreAt = localStorage.getItem(LAST_SEEN_RESTORE_KEY);
+    if (seenRestoreAt === lastRestoreAt) return;
+
+    // 必须等待本地 IndexedDB（画布/素材/同步元数据）水合完成后再检查与清理，避免异步水合延迟落盘覆盖已重置状态
+    await Promise.all([waitForHydration(useCanvasStore), waitForHydration(useAssetStore), ensureSyncMetaHydrated()]);
+
+    const cursors = [
+        localStorage.getItem(CANVAS_SYNC_CURSOR_KEY),
+        localStorage.getItem("infinite-canvas:workbench_sync_cursor:image"),
+        localStorage.getItem("infinite-canvas:workbench_sync_cursor:video"),
+    ].filter((v): v is string => Boolean(v && v.trim()));
+    const hasAnyCursor = cursors.length > 0;
+    const validCursorMs = cursors.map((c) => Date.parse(c)).filter((ms) => Number.isFinite(ms));
+    const latestCursorMs = validCursorMs.length > 0 ? Math.max(...validCursorMs) : Number.NaN;
+
+    const restoreMs = Date.parse(lastRestoreAt);
+    const shouldReset =
+        (seenRestoreAt !== null && seenRestoreAt !== lastRestoreAt) ||
+        (seenRestoreAt === null &&
+            hasAnyCursor &&
+            Number.isFinite(restoreMs) &&
+            Number.isFinite(latestCursorMs) &&
+            restoreMs >= latestCursorMs);
+
+    if (shouldReset) {
+        setCanvasCloudSynced(false);
+        resetCloudSyncSessionState();
+        clearAllSyncCursors();
+        await runWithApplyingRemote(() => {
+            useCanvasStore.getState().replaceProjects([], []);
+            useAssetStore.getState().replaceAssets([]);
+        });
+        await Promise.all([clearLocalImageAndWorkbenchCaches(), clearLocalMediaFileCache()]);
+        window.dispatchEvent(new CustomEvent("infinite-canvas:user-session-changed"));
+    }
+
+    localStorage.setItem(LAST_SEEN_RESTORE_KEY, lastRestoreAt);
+}
+
 /** 从服务端拉取脱敏渠道与 WebDAV 分配状态；支持并发去重及网络瞬断重试。 */
 export async function syncRuntimeSettings(): Promise<boolean> {
     if (!isCloudAuthenticated()) {
@@ -386,6 +437,7 @@ export async function syncRuntimeSettings(): Promise<boolean> {
                     runtime.channels.map((ch) => ({ ...ch, apiKey: "" })),
                     runtime.webdav,
                 );
+                await handleServerRestoreIfNeeded(runtime.lastRestoreAt);
                 return true;
             } catch (error) {
                 if (attempt === 0) {
@@ -445,8 +497,8 @@ export async function syncCloudWorkspace() {
     setCloudWorkspaceSyncing(true);
     syncInFlight = (async () => {
         try {
-            void syncRuntimeSettings();
             await Promise.all([
+                syncRuntimeSettings(),
                 waitForHydration(useCanvasStore),
                 ensureSyncMetaHydrated(),
                 !useUserStore.getState().user
@@ -751,6 +803,7 @@ export function initCloudSyncListeners() {
             if (prevState.accessToken || prevState.user) {
                 resetCloudSyncSessionState();
                 localStorage.removeItem(LAST_SYNC_USER_KEY);
+                localStorage.removeItem(LAST_SEEN_RESTORE_KEY);
                 clearAllSyncCursors();
                 void runWithApplyingRemote(() => {
                     useCanvasStore.getState().replaceProjects([], []);

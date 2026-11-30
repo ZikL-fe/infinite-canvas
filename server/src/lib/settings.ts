@@ -14,6 +14,8 @@ export const STORAGE_EXPIRY_POLICY_KEY = "storage.expiry";
 export const PLATFORM_NOTICE_KEY = "announcement.notice";
 export const ANALYTICS_POLICY_KEY = "analytics.policy";
 export const INVITE_POLICY_KEY = "invite.policy";
+export const BACKUP_CONFIG_KEY = "backup.config";
+export const BACKUP_STATE_KEY = "backup.state";
 
 const settingsCache = new Map<string, { value: unknown; expiresAt: number }>();
 const settingsInFlight = new Map<string, Promise<unknown>>();
@@ -45,6 +47,12 @@ async function getCachedSetting<T>(key: string, loader: () => Promise<T>): Promi
 function invalidateSettingCache(key: string) {
   settingsCache.delete(key);
   settingsInFlight.delete(key);
+}
+
+/** 清空进程内全部系统设置缓存及在途查询，供全库恢复后立即生效。 */
+export function invalidateAllSettingsCache() {
+  settingsCache.clear();
+  settingsInFlight.clear();
 }
 
 export type PlatformModelCapability = "image" | "video" | "text" | "audio";
@@ -201,6 +209,37 @@ export type S3StorageConfig = {
   secretAccessKey: string;
   publicBaseUrl: string;
   forcePathStyle: boolean;
+};
+
+export type BackupRunKind = "manual" | "scheduled" | "pre_restore";
+
+export type PlatformBackupConfig = {
+  provider: S3Provider;
+  endpoint: string;
+  region: string;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  forcePathStyle: boolean;
+  prefix: string;
+  encryptionPassphrase: string;
+  scheduleEnabled: boolean;
+  intervalHours: number;
+  keepCount: number;
+  scheduleUpdatedAt: string | null;
+};
+
+export type PlatformBackupState = {
+  lastBackupAt: string | null;
+  lastBackupKind: BackupRunKind | null;
+  lastBackupKey: string | null;
+  lastBackupBytes: number | null;
+  lastScheduledRunAt: string | null;
+  lastStatus: "success" | "failed" | null;
+  lastError: string | null;
+  lastCleanupWarning: string | null;
+  lastRestoreAt: string | null;
+  lastRestoreSource: string | null;
 };
 
 type S3PublicSettings = Omit<S3StorageConfig, "secretAccessKey">;
@@ -640,4 +679,181 @@ export function resolveEffectiveUserWebdav(platform: PlatformWebdavConfig, userC
     isExpired,
     isQuotaExceeded,
   };
+}
+
+function clampBackupInt(value: unknown, min: number, max: number, fallback: number): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(num)));
+}
+
+/** 规范化异地备份目录前缀：去除首尾斜杠并回退默认值 `backups`。 */
+export function normalizeBackupPrefix(prefix?: string): string {
+  const normalized = (prefix ?? "").trim().replace(/^\/+|\/+$/g, "").replace(/\/+/g, "/");
+  return normalized || "backups";
+}
+
+/** 判断异地备份 S3 配置是否已具备最小可用凭据。 */
+export function isBackupS3Ready(
+  config: Pick<PlatformBackupConfig, "bucket" | "accessKeyId" | "secretAccessKey"> | null | undefined,
+): boolean {
+  return Boolean(config?.bucket?.trim() && config?.accessKeyId?.trim() && config?.secretAccessKey?.trim());
+}
+
+/** 读取平台异地全量备份 S3 与定时策略配置（含解密密钥与备份口令）。 */
+export async function getPlatformBackupConfig(): Promise<PlatformBackupConfig> {
+  return getCachedSetting(BACKUP_CONFIG_KEY, async () => {
+    const row = await db.query.systemSettings.findFirst({ where: eq(systemSettings.key, BACKUP_CONFIG_KEY) });
+    const raw = (row?.value || {}) as Partial<Omit<PlatformBackupConfig, "secretAccessKey" | "encryptionPassphrase">>;
+    let secretAccessKey = "";
+    let encryptionPassphrase = "";
+    if (row?.encryptedSecret) {
+      try {
+        const secretPayload = decryptJson<{ secretAccessKey?: string; encryptionPassphrase?: string }>(row.encryptedSecret);
+        secretAccessKey = typeof secretPayload.secretAccessKey === "string" ? secretPayload.secretAccessKey : "";
+        encryptionPassphrase = typeof secretPayload.encryptionPassphrase === "string" ? secretPayload.encryptionPassphrase : "";
+      } catch {
+        secretAccessKey = "";
+        encryptionPassphrase = "";
+      }
+    }
+    const provider: S3Provider =
+      raw.provider === "s3" || raw.provider === "r2" || raw.provider === "oss" || raw.provider === "cos"
+        ? raw.provider
+        : "r2";
+    return {
+      provider,
+      endpoint: typeof raw.endpoint === "string" ? raw.endpoint : "",
+      region: typeof raw.region === "string" && raw.region.trim() ? raw.region.trim() : "auto",
+      bucket: typeof raw.bucket === "string" ? raw.bucket : "",
+      accessKeyId: typeof raw.accessKeyId === "string" ? raw.accessKeyId : "",
+      secretAccessKey,
+      forcePathStyle: Boolean(raw.forcePathStyle),
+      prefix: normalizeBackupPrefix(typeof raw.prefix === "string" ? raw.prefix : undefined),
+      encryptionPassphrase,
+      scheduleEnabled: Boolean(raw.scheduleEnabled),
+      intervalHours: clampBackupInt(raw.intervalHours, 1, 720, 24),
+      keepCount: clampBackupInt(raw.keepCount, 1, 100, 7),
+      scheduleUpdatedAt: typeof raw.scheduleUpdatedAt === "string" && raw.scheduleUpdatedAt ? raw.scheduleUpdatedAt : null,
+    };
+  });
+}
+
+/** 保存平台异地全量备份配置（密钥与备份口令加密入库）并失效设置缓存。 */
+export async function savePlatformBackupConfig(
+  config: Omit<PlatformBackupConfig, "scheduleUpdatedAt"> & { scheduleUpdatedAt?: string | null },
+  updatedBy: string,
+): Promise<PlatformBackupConfig> {
+  const prev = await getPlatformBackupConfig();
+  const intervalHours = clampBackupInt(config.intervalHours, 1, 720, 24);
+  const keepCount = clampBackupInt(config.keepCount, 1, 100, 7);
+  const scheduleEnabled = Boolean(config.scheduleEnabled);
+  const scheduleUpdatedAt =
+    config.scheduleUpdatedAt !== undefined
+      ? config.scheduleUpdatedAt
+      : scheduleEnabled
+        ? prev.scheduleEnabled && prev.intervalHours === intervalHours && prev.scheduleUpdatedAt
+          ? prev.scheduleUpdatedAt
+          : new Date().toISOString()
+        : null;
+
+  const normalizedPublic = {
+    provider: config.provider,
+    endpoint: config.endpoint.trim(),
+    region: config.region.trim() || "auto",
+    bucket: config.bucket.trim(),
+    accessKeyId: config.accessKeyId.trim(),
+    forcePathStyle: Boolean(config.forcePathStyle),
+    prefix: normalizeBackupPrefix(config.prefix),
+    scheduleEnabled,
+    intervalHours,
+    keepCount,
+    scheduleUpdatedAt,
+  };
+  const secretAccessKey = config.secretAccessKey.trim();
+  const encryptionPassphrase = config.encryptionPassphrase.trim();
+  const encryptedSecret = encryptJson({ secretAccessKey, encryptionPassphrase });
+
+  await db
+    .insert(systemSettings)
+    .values({
+      key: BACKUP_CONFIG_KEY,
+      value: normalizedPublic,
+      encryptedSecret,
+      updatedBy,
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: systemSettings.key,
+      set: {
+        value: normalizedPublic,
+        encryptedSecret,
+        updatedBy,
+        updatedAt: new Date(),
+      },
+    });
+  invalidateSettingCache(BACKUP_CONFIG_KEY);
+  return {
+    ...normalizedPublic,
+    secretAccessKey,
+    encryptionPassphrase,
+  };
+}
+
+function normalizeBackupState(raw?: Partial<PlatformBackupState>): PlatformBackupState {
+  const kind = raw?.lastBackupKind;
+  const lastBackupKind: BackupRunKind | null =
+    kind === "manual" || kind === "scheduled" || kind === "pre_restore" ? kind : null;
+  const lastStatus = raw?.lastStatus === "success" || raw?.lastStatus === "failed" ? raw.lastStatus : null;
+  const rawBytes = raw?.lastBackupBytes;
+  const lastBackupBytes = typeof rawBytes === "number" && Number.isFinite(rawBytes) && rawBytes >= 0 ? rawBytes : null;
+  return {
+    lastBackupAt: typeof raw?.lastBackupAt === "string" && raw.lastBackupAt ? raw.lastBackupAt : null,
+    lastBackupKind,
+    lastBackupKey: typeof raw?.lastBackupKey === "string" && raw.lastBackupKey ? raw.lastBackupKey : null,
+    lastBackupBytes,
+    lastScheduledRunAt:
+      typeof raw?.lastScheduledRunAt === "string" && raw.lastScheduledRunAt ? raw.lastScheduledRunAt : null,
+    lastStatus,
+    lastError: typeof raw?.lastError === "string" && raw.lastError ? raw.lastError : null,
+    lastCleanupWarning:
+      typeof raw?.lastCleanupWarning === "string" && raw.lastCleanupWarning ? raw.lastCleanupWarning : null,
+    lastRestoreAt: typeof raw?.lastRestoreAt === "string" && raw.lastRestoreAt ? raw.lastRestoreAt : null,
+    lastRestoreSource:
+      typeof raw?.lastRestoreSource === "string" && raw.lastRestoreSource ? raw.lastRestoreSource : null,
+  };
+}
+
+/** 读取平台最近一次异地备份与灾备恢复运行状态。 */
+export async function getPlatformBackupState(): Promise<PlatformBackupState> {
+  return getCachedSetting(BACKUP_STATE_KEY, async () => {
+    const row = await db.query.systemSettings.findFirst({ where: eq(systemSettings.key, BACKUP_STATE_KEY) });
+    return normalizeBackupState(row?.value as Partial<PlatformBackupState> | undefined);
+  });
+}
+
+/** 局部更新平台备份运行状态（系统内部维护，`updatedBy` 固定为 `null`）。 */
+export async function savePlatformBackupState(patch: Partial<PlatformBackupState>): Promise<PlatformBackupState> {
+  const prev = await getPlatformBackupState();
+  const next = normalizeBackupState({ ...prev, ...patch });
+  await db
+    .insert(systemSettings)
+    .values({
+      key: BACKUP_STATE_KEY,
+      value: next,
+      encryptedSecret: null,
+      updatedBy: null,
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: systemSettings.key,
+      set: {
+        value: next,
+        encryptedSecret: null,
+        updatedBy: null,
+        updatedAt: new Date(),
+      },
+    });
+  invalidateSettingCache(BACKUP_STATE_KEY);
+  return next;
 }

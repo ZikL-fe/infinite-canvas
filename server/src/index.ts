@@ -34,7 +34,8 @@ app.use("*", async (c, next) => {
   if (
     path.startsWith("/api/ai/") ||
     path.startsWith("/api/storage/download/") ||
-    path.startsWith("/api/storage/thumbnail/")
+    path.startsWith("/api/storage/thumbnail/") ||
+    path === "/api/admin/backups/download"
   ) {
     return next();
   }
@@ -87,6 +88,10 @@ void import("./lib/storage-expiry.ts")
 void import("./lib/analytics.ts")
   .then((mod) => mod.startLogRetentionScheduler())
   .catch((error) => console.error("[analytics] log retention scheduler init failed:", error));
+
+void import("./lib/backup.ts")
+  .then((mod) => mod.startBackupScheduler())
+  .catch((error) => console.error("[backup] scheduler init failed:", error));
 
 startVideoTaskMonitor();
 

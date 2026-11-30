@@ -23,6 +23,111 @@ export type S3StorageSettingsResponse = {
     };
 };
 
+export type BackupHistoryKind = "manual" | "scheduled" | "pre_restore" | "unknown";
+export type BackupLastKind = "manual" | "scheduled" | "pre_restore";
+export type BackupRunningTaskKind = "backup" | "restore" | "delete";
+
+export type AdminBackupConfigForm = {
+    provider: S3Provider;
+    endpoint: string;
+    region: string;
+    bucket: string;
+    accessKeyId: string;
+    secretAccessKey?: string;
+    usePrimarySecret?: boolean;
+    forcePathStyle: boolean;
+    prefix: string;
+    encryptionPassphrase?: string;
+    clearEncryptionPassphrase?: boolean;
+    scheduleEnabled: boolean;
+    intervalHours: number;
+    keepCount: number;
+};
+
+export type AdminBackupTestForm = {
+    provider: S3Provider;
+    endpoint: string;
+    region: string;
+    bucket: string;
+    accessKeyId: string;
+    secretAccessKey?: string;
+    usePrimarySecret?: boolean;
+    forcePathStyle: boolean;
+    prefix: string;
+};
+
+export type AdminBackupSettingsResponse = {
+    configured: boolean;
+    config: {
+        provider: S3Provider;
+        endpoint: string;
+        region: string;
+        bucket: string;
+        accessKeyId: string;
+        forcePathStyle: boolean;
+        prefix: string;
+        hasSecretKey: boolean;
+        secretAccessKeyPreview: string;
+        hasEncryptionPassphrase: boolean;
+        scheduleEnabled: boolean;
+        intervalHours: number;
+        keepCount: number;
+        scheduleUpdatedAt: string | null;
+    };
+    state: {
+        lastBackupAt: string | null;
+        lastBackupKind: BackupLastKind | null;
+        lastBackupKey: string | null;
+        lastBackupBytes: number | null;
+        lastScheduledRunAt: string | null;
+        lastStatus: "success" | "failed" | null;
+        lastError: string | null;
+        lastCleanupWarning: string | null;
+        lastRestoreAt: string | null;
+        lastRestoreSource: string | null;
+    };
+    runningTask: {
+        kind: BackupRunningTaskKind;
+        startedAt: string;
+    } | null;
+};
+
+export type BackupHistoryItem = {
+    key: string;
+    filename: string;
+    kind: BackupHistoryKind;
+    encrypted: boolean;
+    bytes: number;
+    createdAt: string;
+};
+
+export type AdminBackupListResponse = {
+    configured: boolean;
+    items: BackupHistoryItem[];
+    truncated: boolean;
+};
+
+export type AdminBackupRunResponse = {
+    ok: boolean;
+    item: BackupHistoryItem;
+    counts: Record<string, number>;
+    totalRows: number;
+    cleanupWarning?: string | null;
+};
+
+export type AdminBackupRestoreResponse = {
+    ok: boolean;
+    source: string;
+    restoredAt: string;
+    preRestoreSnapshotKey: string | null;
+    counts: Record<string, number>;
+    totalRows: number;
+    sourceStorageBucket: string;
+    currentStorageBucket: string;
+    bucketMismatchWarning: string | null;
+    reloginRequired: boolean;
+};
+
 export type MediaSourceModule = "canvas" | "image_workbench" | "video_workbench" | "assets";
 
 export type WorkspaceDataItem = {
@@ -458,6 +563,7 @@ export type RuntimeConfigResponse = {
         isExpired?: boolean;
         isQuotaExceeded?: boolean;
     } | null;
+    lastRestoreAt?: string | null;
 };
 
 export type AccountLowBalanceAlertConfig = {
